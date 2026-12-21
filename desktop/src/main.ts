@@ -17,12 +17,18 @@ import { SecretVault } from './security/secret-vault/secret-vault'
 import { WorkflowRecorder, type RecordedWorkflow } from './skills/recorder/recorder'
 import { SkillRuntimeManager } from './skills/runtime/skill-runtime-manager'
 import type { SkillCategory, SkillListFilter, SkillUserPreferences } from './skills/runtime/skill-runtime-types'
-import { normalizeRecordedWorkflow } from './skills/skill-normalizer'
+import { SkillManager } from './skills/skill-manager'
+import { normalizeRecordedWorkflow, type NormalizedWorkflowDraft } from './skills/skill-normalizer'
+import { SkillRunner } from './skills/skill-runner'
+import type { SavedSkillStep } from './skills/skill-types'
+import { SkillVersionStore } from './skills/skill-version-store'
 import { isTrustedShellOrigin } from './url-validator'
 
 let mainWindow: BrowserWindow | null = null
 let sessionManager: BrowserSessionManager | null = null
 let skillRuntimeManager: SkillRuntimeManager | null = null
+let skillManager: SkillManager | null = null
+let skillRunner: SkillRunner | null = null
 const auditLogger = new AuditLogger({
   filePath: path.join(app.getPath('userData'), 'logs', 'audit.jsonl'),
 })
@@ -70,6 +76,12 @@ function createWindow() {
     auditLogger,
     { preferencesPath: path.join(app.getPath('userData'), 'skills-preferences.json') },
   )
+  skillManager = new SkillManager(
+    new SkillVersionStore(path.join(app.getPath('userData'), 'saved-skills')),
+    approvalGate,
+    auditLogger,
+  )
+  skillRunner = new SkillRunner(skillManager, sessionManager, policyEngine, approvalGate, auditLogger)
   agentOrchestrator = new AgentOrchestrator(
     sessionManager,
     policyEngine,
@@ -331,6 +343,34 @@ function registerIpc() {
   ipcMain.handle('skills:runtime-discover', (e, category?: SkillCategory) => {
     assertTrustedSender(e)
     return skillRuntimeManager?.registry.discoverCapabilities(category) ?? []
+  })
+  ipcMain.handle('skills:saved-list', (e) => {
+    assertTrustedSender(e)
+    return skillManager?.listSkills() ?? []
+  })
+  ipcMain.handle('skills:saved-create-from-draft', (e, draft: NormalizedWorkflowDraft, description?: string) => {
+    assertTrustedSender(e)
+    return skillManager?.createFromDraft(draft, description)
+  })
+  ipcMain.handle('skills:saved-update-steps', (e, skillId: string, steps: SavedSkillStep[]) => {
+    assertTrustedSender(e)
+    return skillManager?.updateSteps(skillId, steps, 'user')
+  })
+  ipcMain.handle('skills:saved-save-version', (e, skillId: string, note?: string) => {
+    assertTrustedSender(e)
+    return skillManager?.saveNewVersion(skillId, note)
+  })
+  ipcMain.handle('skills:saved-restore-version', (e, skillId: string, version: number) => {
+    assertTrustedSender(e)
+    return skillManager?.restoreVersion(skillId, version)
+  })
+  ipcMain.handle('skills:saved-delete', (e, skillId: string) => {
+    assertTrustedSender(e)
+    return skillManager?.deleteSkill(skillId) ?? false
+  })
+  ipcMain.handle('skills:saved-run', async (e, tabId: string, skillId: string) => {
+    assertTrustedSender(e)
+    return skillRunner?.replaySkill(tabId, skillId)
   })
   ipcMain.handle('ai:get-settings', (e) => {
     assertTrustedSender(e)

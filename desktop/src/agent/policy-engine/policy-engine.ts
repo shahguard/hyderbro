@@ -7,7 +7,7 @@ export interface PolicyEvaluation {
   reason?: string
 }
 
-const SENSITIVE_BUTTON_PATTERN = /\b(publish|post|send|submit|delete|remove|purchase|pay|checkout|confirm)\b/i
+const SENSITIVE_BUTTON_PATTERN = /\b(publish|post|send|submit|delete|remove|purchase|pay|checkout|confirm|forward|password|security|grant)\b/i
 
 export class AgentPolicyEngine {
   constructor(private readonly permissions: PermissionManager) {}

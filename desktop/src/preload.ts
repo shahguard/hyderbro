@@ -46,6 +46,13 @@ const ALLOWED_CHANNELS = new Set([
   'skills:runtime-stop',
   'skills:runtime-prefs',
   'skills:runtime-discover',
+  'skills:saved-list',
+  'skills:saved-create-from-draft',
+  'skills:saved-update-steps',
+  'skills:saved-save-version',
+  'skills:saved-restore-version',
+  'skills:saved-delete',
+  'skills:saved-run',
   'ai:get-settings',
   'ai:update-settings',
   'ai:set-key',
@@ -116,6 +123,17 @@ contextBridge.exposeInMainWorld('aiBrowser', {
   updateRuntimeSkillPrefs: (skillId: string, patch: Record<string, unknown>) =>
     safeInvoke('skills:runtime-prefs', skillId, patch),
   discoverSkillCapabilities: (category?: string) => safeInvoke('skills:runtime-discover', category),
+  listSavedSkills: () => safeInvoke('skills:saved-list'),
+  createSavedSkillFromDraft: (draft: unknown, description?: string) =>
+    safeInvoke('skills:saved-create-from-draft', draft, description),
+  updateSavedSkillSteps: (skillId: string, steps: unknown[]) =>
+    safeInvoke('skills:saved-update-steps', skillId, steps),
+  saveSkillVersion: (skillId: string, note?: string) =>
+    safeInvoke('skills:saved-save-version', skillId, note),
+  restoreSkillVersion: (skillId: string, version: number) =>
+    safeInvoke('skills:saved-restore-version', skillId, version),
+  deleteSavedSkill: (skillId: string) => safeInvoke('skills:saved-delete', skillId),
+  runSavedSkill: (tabId: string, skillId: string) => safeInvoke('skills:saved-run', tabId, skillId),
   getAISettings: () => safeInvoke('ai:get-settings'),
   updateAISettings: (patch: Record<string, unknown>) => safeInvoke('ai:update-settings', patch),
   setAIKey: (providerId: string, apiKey: string) => safeInvoke('ai:set-key', providerId, apiKey),

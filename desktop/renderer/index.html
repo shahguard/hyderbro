@@ -139,8 +139,17 @@
               </select>
               <button id="skills-refresh-btn">Refresh</button>
             </div>
-            <div id="skills-table" style="display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;"></div>
-            <pre class="raw-output" id="skills-output" style="border: 1px solid #1e293b; border-radius: 6px; min-height: 120px;">Select a skill or start recording.</pre>
+            <div id="skills-table" style="display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto;"></div>
+            <div style="display: flex; gap: 6px; align-items: center; margin-top: 4px;">
+              <select id="saved-skill-select" style="flex: 1;">
+                <option value="">Saved Workflow Skills (none)</option>
+              </select>
+              <button id="save-skill-btn" disabled>Save Draft</button>
+              <button id="save-ver-btn" disabled>Save v+</button>
+              <button id="run-skill-btn" class="primary" disabled>Run</button>
+            </div>
+            <div id="saved-steps-editor" style="display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto;"></div>
+            <pre class="raw-output" id="skills-output" style="border: 1px solid #1e293b; border-radius: 6px; min-height: 90px;">Select a skill or start recording.</pre>
           </div>
         </section>
 
@@ -463,11 +472,88 @@
           }
         };
 
+        let lastNormalizedDraft = null;
+        const saveSkillBtn = document.getElementById('save-skill-btn');
+        const saveVerBtn = document.getElementById('save-ver-btn');
+        const runSkillBtn = document.getElementById('run-skill-btn');
+        const savedSkillSelect = document.getElementById('saved-skill-select');
+        const savedStepsEditor = document.getElementById('saved-steps-editor');
+
         recConvertBtn.onclick = async () => {
           if (!lastRecordedWorkflow) return;
-          const normalized = await api.normalizeRecording(lastRecordedWorkflow);
-          skillsOutput.textContent = JSON.stringify(normalized, null, 2);
+          lastNormalizedDraft = await api.normalizeRecording(lastRecordedWorkflow);
+          saveSkillBtn.disabled = false;
+          skillsOutput.textContent = JSON.stringify(lastNormalizedDraft, null, 2);
         };
+
+        async function refreshSavedSkills(selectedId) {
+          const skills = await api.listSavedSkills();
+          savedSkillSelect.innerHTML = '<option value="">Saved Workflow Skills (' + skills.length + ')</option>';
+          skills.forEach((sk) => {
+            const opt = document.createElement('option');
+            opt.value = sk.id;
+            opt.textContent = sk.name + ' (v' + sk.currentVersion + ')';
+            savedSkillSelect.appendChild(opt);
+          });
+          if (selectedId) savedSkillSelect.value = selectedId;
+          renderSavedStepsEditor(skills.find((s) => s.id === savedSkillSelect.value));
+        }
+
+        function renderSavedStepsEditor(skill) {
+          savedStepsEditor.innerHTML = '';
+          saveVerBtn.disabled = !skill;
+          runSkillBtn.disabled = !skill;
+          if (!skill) return;
+          skill.steps.forEach((step, idx) => {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex;gap:4px;align-items:center;font-size:11px;border:1px solid #1e293b;padding:4px;border-radius:4px;';
+            const lbl = document.createElement('span');
+            lbl.style.flex = '1';
+            lbl.textContent = step.order + '. [' + step.action + '] ' + step.target + ' -> ' + step.expectedResult;
+            const toggleBtn = document.createElement('button');
+            toggleBtn.textContent = step.enabled ? 'On' : 'Off';
+            toggleBtn.onclick = async () => {
+              const next = skill.steps.map((s, i) => i === idx ? { ...s, enabled: !s.enabled } : s);
+              await api.updateSavedSkillSteps(skill.id, next);
+              void refreshSavedSkills(skill.id);
+            };
+            const delBtn = document.createElement('button');
+            delBtn.textContent = 'Del';
+            delBtn.onclick = async () => {
+              const next = skill.steps.filter((_, i) => i !== idx);
+              if (next.length > 0) {
+                await api.updateSavedSkillSteps(skill.id, next);
+                void refreshSavedSkills(skill.id);
+              }
+            };
+            row.appendChild(lbl);
+            row.appendChild(toggleBtn);
+            row.appendChild(delBtn);
+            savedStepsEditor.appendChild(row);
+          });
+        }
+
+        saveSkillBtn.onclick = async () => {
+          if (!lastNormalizedDraft) return;
+          const saved = await api.createSavedSkillFromDraft(lastNormalizedDraft);
+          saveSkillBtn.disabled = true;
+          skillsOutput.textContent = JSON.stringify(saved, null, 2);
+          void refreshSavedSkills(saved.id);
+        };
+        saveVerBtn.onclick = async () => {
+          if (!savedSkillSelect.value) return;
+          const updated = await api.saveSkillVersion(savedSkillSelect.value, 'Saved from Skills UI');
+          skillsOutput.textContent = JSON.stringify(updated, null, 2);
+          void refreshSavedSkills(savedSkillSelect.value);
+        };
+        runSkillBtn.onclick = async () => {
+          if (!state.activeTabId || !savedSkillSelect.value) return;
+          const res = await api.runSavedSkill(state.activeTabId, savedSkillSelect.value);
+          skillsOutput.textContent = JSON.stringify(res, null, 2);
+          void refreshSavedSkills(savedSkillSelect.value);
+        };
+        savedSkillSelect.onchange = () => void refreshSavedSkills(savedSkillSelect.value);
+        void refreshSavedSkills();
 
         const skillsFilter = document.getElementById('skills-filter-select');
         const skillsTable = document.getElementById('skills-table');
