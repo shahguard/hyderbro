@@ -1,6 +1,7 @@
 import { app, BrowserWindow, WebContentsView, session } from 'electron'
 import crypto from 'node:crypto'
 import path from 'node:path'
+import type { WorkflowRecorder } from '../../skills/recorder/recorder'
 import { isLocalPrivilegedUrl, validateNavigationUrl } from '../../url-validator'
 import { BrowserActionEngine, type BrowserActionRequest } from '../action-engine/action-engine'
 import { CdpSessionManager } from '../cdp/cdp-session-manager'
@@ -42,6 +43,74 @@ interface ManagedTab {
   hasApprovedWorkflow: boolean
 }
 
+export function buildDomRecordingHookScript(): string {
+  return `(() => {
+    if (window.__gfRecInstalled) return true;
+    window.__gfRecInstalled = true;
+    window.__gfRecEvents = [];
+    const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim();
+    const isSensitive = (el) => {
+      if (!el || !(el instanceof Element)) return false;
+      const t = (el.getAttribute('type') || '').toLowerCase();
+      const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+      const n = (el.getAttribute('name') || '').toLowerCase();
+      const id = (el.getAttribute('id') || '').toLowerCase();
+      return t === 'password' || t === 'hidden' || ac.startsWith('cc-') || /card|cvv|cvc|pan/.test(n) || /card|cvv|cvc|pan/.test(id);
+    };
+    const inferRole = (el) => {
+      const r = el.getAttribute('role');
+      if (r) return r.toLowerCase();
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'a' && el.hasAttribute('href')) return 'link';
+      if (tag === 'button') return 'button';
+      if (tag === 'select') return 'combobox';
+      if (tag === 'textarea') return 'textbox';
+      if (tag === 'input') return 'textbox';
+      return tag;
+    };
+    const getName = (el) => {
+      return clean(el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.textContent || el.getAttribute('value') || '').slice(0, 80);
+    };
+    const buildTarget = (el) => {
+      const role = inferRole(el);
+      const name = getName(el);
+      const id = el.getAttribute('id');
+      return {
+        role,
+        name,
+        semanticSelector: name ? 'role=' + role + '[name="' + name.replace(/"/g, '\\\\"') + '"]' : (id ? '#' + id : el.tagName.toLowerCase()),
+        fallbackSelector: id ? '#' + id : el.tagName.toLowerCase(),
+      };
+    };
+    document.addEventListener('click', (e) => {
+      const el = e.target instanceof Element ? e.target.closest('a, button, input, select, textarea, [role]') || e.target : null;
+      if (!el || isSensitive(el)) return;
+      window.__gfRecEvents.push({
+        kind: 'click',
+        url: window.location.href,
+        beforeTitle: document.title || '',
+        target: { ...buildTarget(el), coordinates: { x: Math.round(e.clientX), y: Math.round(e.clientY) } },
+      });
+    }, true);
+    document.addEventListener('change', (e) => {
+      const el = e.target;
+      if (!(el instanceof Element)) return;
+      const sensitive = isSensitive(el);
+      const tag = el.tagName.toLowerCase();
+      const kind = tag === 'select' ? 'select' : (el.getAttribute('type') === 'file' ? 'upload' : 'type');
+      window.__gfRecEvents.push({
+        kind,
+        url: window.location.href,
+        beforeTitle: document.title || '',
+        target: buildTarget(el),
+        value: sensitive ? undefined : (el.value || '').slice(0, 200),
+        isSensitiveField: sensitive,
+      });
+    }, true);
+    return true;
+  })()`
+}
+
 export class BrowserSessionManager {
   private readonly win: BrowserWindow
   private readonly tabs = new Map<string, ManagedTab>()
@@ -55,6 +124,8 @@ export class BrowserSessionManager {
   readonly resourceManager = new ResourceManager()
   readonly downloadManager: DownloadManager
   private resourceTimer: NodeJS.Timeout | null = null
+  private recorder: WorkflowRecorder | null = null
+  private recordTimer: NodeJS.Timeout | null = null
 
   constructor(win: BrowserWindow) {
     this.win = win
@@ -173,6 +244,14 @@ export class BrowserSessionManager {
       tab.snapshot.title = wc.getTitle() || tab.snapshot.url
       tab.snapshot.canGoBack = wc.navigationHistory.canGoBack()
       tab.snapshot.canGoForward = wc.navigationHistory.canGoForward()
+      if (this.recorder?.isRecording() && !this.recorder.isPaused() && tab.id === this.activeTabId) {
+        this.recorder.recordStep({
+          kind: 'navigate',
+          url: tab.snapshot.url,
+          afterTitle: tab.snapshot.title,
+        })
+        void wc.executeJavaScript(buildDomRecordingHookScript(), true).catch(() => {})
+      }
       this.emitState()
     })
     wc.on('page-title-updated', (_e, title) => {
@@ -451,7 +530,52 @@ export class BrowserSessionManager {
     }
   }
 
+  setWorkflowRecorder(recorder: WorkflowRecorder | null) {
+    this.recorder = recorder
+    if (this.recordTimer) {
+      clearInterval(this.recordTimer)
+      this.recordTimer = null
+    }
+    if (recorder?.isRecording()) {
+      const active = this.activeTabId ? this.tabs.get(this.activeTabId) : null
+      if (active?.view && !active.snapshot.suspended) {
+        void active.view.webContents.executeJavaScript(buildDomRecordingHookScript(), true).catch(() => {})
+      }
+      this.recordTimer = setInterval(() => {
+        void this.drainRecordedEvents()
+      }, 600)
+    }
+  }
+
+  async drainRecordedEvents(): Promise<void> {
+    if (!this.recorder?.isRecording() || this.recorder.isPaused() || !this.activeTabId) return
+    const tab = this.tabs.get(this.activeTabId)
+    if (!tab?.view || tab.snapshot.suspended) return
+    try {
+      const events = (await tab.view.webContents.executeJavaScript(
+        '(() => { const ev = window.__gfRecEvents || []; window.__gfRecEvents = []; return ev; })()',
+        true,
+      )) as Array<{
+        kind: 'click' | 'type' | 'select' | 'upload'
+        url: string
+        beforeTitle?: string
+        target?: { role?: string; name?: string; semanticSelector?: string; fallbackSelector?: string; coordinates?: { x: number; y: number } }
+        value?: string
+        isSensitiveField?: boolean
+      }>
+      for (const ev of events ?? []) {
+        this.recorder.recordStep(ev)
+      }
+    } catch {
+      // Ignore transient navigation execution errors
+    }
+  }
+
   destroyAll() {
+    if (this.recordTimer) {
+      clearInterval(this.recordTimer)
+      this.recordTimer = null
+    }
     if (this.resourceTimer) {
       clearInterval(this.resourceTimer)
       this.resourceTimer = null

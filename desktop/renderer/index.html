@@ -120,11 +120,16 @@
         <section id="panel-skills" class="panel">
           <div class="panel-header">
             <span>Workflow Recording &amp; Skills</span>
-            <button id="rec-btn">Start Recording</button>
+            <span class="badge" id="rec-badge">idle</span>
           </div>
           <div class="section-body">
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button id="rec-btn" class="primary">Record</button>
+              <button id="rec-pause-btn" disabled>Pause</button>
+              <button id="rec-convert-btn" disabled>Convert to Skill</button>
+            </div>
             <div style="color: #94a3b8; font-size: 11px;">
-              Record manual browser steps in the active session, then inspect or convert them into reusable skills.
+              Only records when explicitly started. Passwords, tokens, and hidden fields are never recorded.
             </div>
             <pre class="raw-output" id="skills-output" style="border: 1px solid #1e293b; border-radius: 6px; min-height: 220px;">No active recording.</pre>
           </div>
@@ -395,20 +400,64 @@
         };
 
         const recBtn = document.getElementById('rec-btn');
+        const recPauseBtn = document.getElementById('rec-pause-btn');
+        const recConvertBtn = document.getElementById('rec-convert-btn');
+        const recBadge = document.getElementById('rec-badge');
         const skillsOutput = document.getElementById('skills-output');
         let recording = false;
+        let recPaused = false;
+        let lastRecordedWorkflow = null;
+
         recBtn.onclick = async () => {
           if (!recording) {
-            const wf = await api.startRecording('Recorded Workflow');
+            const wf = await api.startRecording('Recorded Workflow', true);
             recording = true;
+            recPaused = false;
+            lastRecordedWorkflow = null;
             recBtn.textContent = 'Stop Recording';
+            recBtn.className = 'danger';
+            recPauseBtn.disabled = false;
+            recPauseBtn.textContent = 'Pause';
+            recConvertBtn.disabled = true;
+            recBadge.textContent = 'recording';
+            recBadge.className = 'badge warn';
             skillsOutput.textContent = JSON.stringify(wf, null, 2);
           } else {
             const wf = await api.stopRecording();
             recording = false;
-            recBtn.textContent = 'Start Recording';
+            recPaused = false;
+            lastRecordedWorkflow = wf;
+            recBtn.textContent = 'Record';
+            recBtn.className = 'primary';
+            recPauseBtn.disabled = true;
+            recConvertBtn.disabled = !(wf && wf.steps && wf.steps.length > 0);
+            recBadge.textContent = 'stopped';
+            recBadge.className = 'badge ok';
             skillsOutput.textContent = JSON.stringify(wf, null, 2);
           }
+        };
+
+        recPauseBtn.onclick = async () => {
+          if (!recording) return;
+          if (!recPaused) {
+            const wf = await api.pauseRecording();
+            recPaused = true;
+            recPauseBtn.textContent = 'Resume';
+            recBadge.textContent = 'paused';
+            skillsOutput.textContent = JSON.stringify(wf, null, 2);
+          } else {
+            const wf = await api.resumeRecording();
+            recPaused = false;
+            recPauseBtn.textContent = 'Pause';
+            recBadge.textContent = 'recording';
+            skillsOutput.textContent = JSON.stringify(wf, null, 2);
+          }
+        };
+
+        recConvertBtn.onclick = async () => {
+          if (!lastRecordedWorkflow) return;
+          const normalized = await api.normalizeRecording(lastRecordedWorkflow);
+          skillsOutput.textContent = JSON.stringify(normalized, null, 2);
         };
 
         document.getElementById('refresh-metrics-btn').onclick = async () => {

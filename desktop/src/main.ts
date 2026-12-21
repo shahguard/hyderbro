@@ -14,7 +14,8 @@ import { ApprovalGate } from './security/approval-gate/approval-gate'
 import { AuditLogger } from './security/audit/audit-log'
 import { PermissionManager } from './security/permissions/permissions'
 import { SecretVault } from './security/secret-vault/secret-vault'
-import { WorkflowRecorder } from './skills/recorder/recorder'
+import { WorkflowRecorder, type RecordedWorkflow } from './skills/recorder/recorder'
+import { normalizeRecordedWorkflow } from './skills/skill-normalizer'
 import { isTrustedShellOrigin } from './url-validator'
 
 let mainWindow: BrowserWindow | null = null
@@ -266,17 +267,37 @@ function registerIpc() {
     assertTrustedSender(e)
     return agentOrchestrator?.getRunStatus()
   })
-  ipcMain.handle('skills:record-start', (e, name?: string) => {
+  ipcMain.handle('skills:record-start', (e, name?: string, allowValues = true) => {
     assertTrustedSender(e)
-    return workflowRecorder.start(name)
+    const wf = workflowRecorder.start(name, allowValues)
+    sessionManager?.setWorkflowRecorder(workflowRecorder)
+    return wf
   })
-  ipcMain.handle('skills:record-stop', (e) => {
+  ipcMain.handle('skills:record-pause', (e) => {
     assertTrustedSender(e)
+    return workflowRecorder.pause()
+  })
+  ipcMain.handle('skills:record-resume', (e) => {
+    assertTrustedSender(e)
+    return workflowRecorder.resume()
+  })
+  ipcMain.handle('skills:record-stop', async (e) => {
+    assertTrustedSender(e)
+    await sessionManager?.drainRecordedEvents()
+    sessionManager?.setWorkflowRecorder(null)
     return workflowRecorder.stop()
   })
   ipcMain.handle('skills:record-status', (e) => {
     assertTrustedSender(e)
-    return { recording: workflowRecorder.isRecording(), workflow: workflowRecorder.getSnapshot() }
+    return {
+      recording: workflowRecorder.isRecording(),
+      paused: workflowRecorder.isPaused(),
+      workflow: workflowRecorder.getSnapshot(),
+    }
+  })
+  ipcMain.handle('skills:record-normalize', (e, workflow: RecordedWorkflow) => {
+    assertTrustedSender(e)
+    return normalizeRecordedWorkflow(workflow)
   })
   ipcMain.handle('ai:get-settings', (e) => {
     assertTrustedSender(e)
