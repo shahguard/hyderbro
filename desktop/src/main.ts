@@ -15,11 +15,14 @@ import { AuditLogger } from './security/audit/audit-log'
 import { PermissionManager } from './security/permissions/permissions'
 import { SecretVault } from './security/secret-vault/secret-vault'
 import { WorkflowRecorder, type RecordedWorkflow } from './skills/recorder/recorder'
+import { SkillRuntimeManager } from './skills/runtime/skill-runtime-manager'
+import type { SkillCategory, SkillListFilter, SkillUserPreferences } from './skills/runtime/skill-runtime-types'
 import { normalizeRecordedWorkflow } from './skills/skill-normalizer'
 import { isTrustedShellOrigin } from './url-validator'
 
 let mainWindow: BrowserWindow | null = null
 let sessionManager: BrowserSessionManager | null = null
+let skillRuntimeManager: SkillRuntimeManager | null = null
 const auditLogger = new AuditLogger({
   filePath: path.join(app.getPath('userData'), 'logs', 'audit.jsonl'),
 })
@@ -61,6 +64,12 @@ function createWindow() {
   })
 
   sessionManager = new BrowserSessionManager(mainWindow)
+  skillRuntimeManager = new SkillRuntimeManager(
+    sessionManager.resourceManager,
+    approvalGate,
+    auditLogger,
+    { preferencesPath: path.join(app.getPath('userData'), 'skills-preferences.json') },
+  )
   agentOrchestrator = new AgentOrchestrator(
     sessionManager,
     policyEngine,
@@ -299,6 +308,30 @@ function registerIpc() {
     assertTrustedSender(e)
     return normalizeRecordedWorkflow(workflow)
   })
+  ipcMain.handle('skills:runtime-list', (e, filter?: SkillListFilter) => {
+    assertTrustedSender(e)
+    return skillRuntimeManager?.listSkills(filter ?? 'all') ?? []
+  })
+  ipcMain.handle('skills:runtime-toggle', async (e, skillId: string, enabled: boolean) => {
+    assertTrustedSender(e)
+    return skillRuntimeManager?.setUserEnabled(skillId, Boolean(enabled))
+  })
+  ipcMain.handle('skills:runtime-start', async (e, skillId: string) => {
+    assertTrustedSender(e)
+    return skillRuntimeManager?.startSkill(skillId, 'user')
+  })
+  ipcMain.handle('skills:runtime-stop', async (e, skillId: string) => {
+    assertTrustedSender(e)
+    return skillRuntimeManager?.stopSkill(skillId, 'user')
+  })
+  ipcMain.handle('skills:runtime-prefs', (e, skillId: string, patch: Partial<SkillUserPreferences>) => {
+    assertTrustedSender(e)
+    return skillRuntimeManager?.setUserPreferences(skillId, patch)
+  })
+  ipcMain.handle('skills:runtime-discover', (e, category?: SkillCategory) => {
+    assertTrustedSender(e)
+    return skillRuntimeManager?.registry.discoverCapabilities(category) ?? []
+  })
   ipcMain.handle('ai:get-settings', (e) => {
     assertTrustedSender(e)
     return aiService.getPublicSettings()
@@ -343,6 +376,7 @@ app.whenReady().then(() => {
 })
 
 app.on('before-quit', () => {
+  void skillRuntimeManager?.shutdown()
   sessionManager?.destroyAll()
   void auditLogger.shutdown()
 })

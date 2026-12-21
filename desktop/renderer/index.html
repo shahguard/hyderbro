@@ -119,7 +119,7 @@
         <!-- 3. AUTOMATION SKILLS PANEL -->
         <section id="panel-skills" class="panel">
           <div class="panel-header">
-            <span>Workflow Recording &amp; Skills</span>
+            <span>Skills Library &amp; Recorder</span>
             <span class="badge" id="rec-badge">idle</span>
           </div>
           <div class="section-body">
@@ -128,10 +128,19 @@
               <button id="rec-pause-btn" disabled>Pause</button>
               <button id="rec-convert-btn" disabled>Convert to Skill</button>
             </div>
-            <div style="color: #94a3b8; font-size: 11px;">
-              Only records when explicitly started. Passwords, tokens, and hidden fields are never recorded.
+            <div style="display: flex; gap: 6px; align-items: center; margin-top: 4px;">
+              <select id="skills-filter-select" style="flex: 1;">
+                <option value="all">Filter: All</option>
+                <option value="enabled">Enabled</option>
+                <option value="disabled">Disabled</option>
+                <option value="running">Running / Idle</option>
+                <option value="available">Available (Installed)</option>
+                <option value="error">Error</option>
+              </select>
+              <button id="skills-refresh-btn">Refresh</button>
             </div>
-            <pre class="raw-output" id="skills-output" style="border: 1px solid #1e293b; border-radius: 6px; min-height: 220px;">No active recording.</pre>
+            <div id="skills-table" style="display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;"></div>
+            <pre class="raw-output" id="skills-output" style="border: 1px solid #1e293b; border-radius: 6px; min-height: 120px;">Select a skill or start recording.</pre>
           </div>
         </section>
 
@@ -459,6 +468,77 @@
           const normalized = await api.normalizeRecording(lastRecordedWorkflow);
           skillsOutput.textContent = JSON.stringify(normalized, null, 2);
         };
+
+        const skillsFilter = document.getElementById('skills-filter-select');
+        const skillsTable = document.getElementById('skills-table');
+
+        async function renderSkillsLibrary() {
+          const list = await api.listRuntimeSkills(skillsFilter.value);
+          skillsTable.innerHTML = '';
+          if (!list || list.length === 0) {
+            skillsTable.textContent = 'No skills match filter.';
+            return;
+          }
+          list.forEach((item) => {
+            const card = document.createElement('div');
+            card.style.cssText = 'border:1px solid #1e293b;border-radius:6px;padding:6px 8px;background:#0f172a;font-size:11px;display:flex;flex-direction:column;gap:4px;';
+            const top = document.createElement('div');
+            top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px;';
+            const title = document.createElement('strong');
+            title.textContent = item.definition.name;
+            const status = document.createElement('span');
+            status.className = 'badge ' + (item.status === 'error' ? 'warn' : (item.status === 'running' || item.status === 'idle' ? 'ok' : ''));
+            status.textContent = (item.preferences.enabled ? 'enabled' : 'disabled') + ' | ' + item.status + (item.definition.installed ? '' : ' (not installed)');
+            top.appendChild(title);
+            top.appendChild(status);
+
+            const meta = document.createElement('div');
+            meta.style.color = '#94a3b8';
+            meta.textContent = 'Last: ' + (item.lastUsedAt || 'never') + ' | Idle: ' + Math.round(item.preferences.idleTimeoutMs / 1000) + 's';
+
+            const actions = document.createElement('div');
+            actions.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
+            const toggleBtn = document.createElement('button');
+            toggleBtn.textContent = item.preferences.enabled ? 'Disable' : 'Enable';
+            toggleBtn.onclick = async () => {
+              await api.toggleRuntimeSkill(item.definition.id, !item.preferences.enabled);
+              void renderSkillsLibrary();
+            };
+            const startBtn = document.createElement('button');
+            startBtn.textContent = 'Start';
+            startBtn.disabled = !item.definition.installed || !item.preferences.enabled;
+            startBtn.onclick = async () => {
+              const res = await api.startRuntimeSkill(item.definition.id);
+              skillsOutput.textContent = JSON.stringify(res, null, 2);
+              void renderSkillsLibrary();
+            };
+            const stopBtn = document.createElement('button');
+            stopBtn.textContent = 'Stop';
+            stopBtn.onclick = async () => {
+              const res = await api.stopRuntimeSkill(item.definition.id);
+              skillsOutput.textContent = JSON.stringify(res, null, 2);
+              void renderSkillsLibrary();
+            };
+            const detailsBtn = document.createElement('button');
+            detailsBtn.textContent = 'Details';
+            detailsBtn.onclick = () => {
+              skillsOutput.textContent = JSON.stringify(item, null, 2);
+            };
+            actions.appendChild(toggleBtn);
+            actions.appendChild(startBtn);
+            actions.appendChild(stopBtn);
+            actions.appendChild(detailsBtn);
+
+            card.appendChild(top);
+            card.appendChild(meta);
+            card.appendChild(actions);
+            skillsTable.appendChild(card);
+          });
+        }
+
+        skillsFilter.onchange = () => void renderSkillsLibrary();
+        document.getElementById('skills-refresh-btn').onclick = () => void renderSkillsLibrary();
+        void renderSkillsLibrary();
 
         document.getElementById('refresh-metrics-btn').onclick = async () => {
           const m = await api.getResourceMetrics();
