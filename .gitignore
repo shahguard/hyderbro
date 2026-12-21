@@ -1,0 +1,7 @@
+node_modules/
+desktop/node_modules/
+desktop/dist/
+.agent-cache/
+*.log
+.DS_Store
+Thumbs.db

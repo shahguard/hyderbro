@@ -1,0 +1,118 @@
+import { contextBridge, ipcRenderer } from 'electron'
+
+const ALLOWED_CHANNELS = new Set([
+  'browser:get-state',
+  'browser:set-visible',
+  'browser:set-bounds',
+  'browser:create-tab',
+  'browser:switch-tab',
+  'browser:close-tab',
+  'browser:suspend-tab',
+  'browser:restore-tab',
+  'browser:navigate',
+  'browser:back',
+  'browser:forward',
+  'browser:reload',
+  'browser:zoom',
+  'browser:clear-data',
+  'browser:observe',
+  'browser:act',
+  'browser:capture-screenshot',
+  'browser:capture-screenshot-binary',
+  'browser:list-downloads',
+  'browser:approve-download',
+  'browser:cancel-download',
+  'browser:resource-metrics',
+  'browser:set-resource-mode',
+  'security:list-approvals',
+  'security:decide-approval',
+  'security:list-audit',
+  'agent:get-context',
+  'agent:ask-page',
+  'agent:plan',
+  'agent:run-plan',
+  'agent:pause',
+  'agent:stop',
+  'agent:status',
+  'skills:record-start',
+  'skills:record-stop',
+  'skills:record-status',
+  'ai:get-settings',
+  'ai:update-settings',
+  'ai:set-key',
+  'ai:remove-key',
+  'ai:test-connection',
+  'ai:refresh-models',
+  'ai:get-usage',
+])
+
+function safeInvoke(channel: string, ...args: unknown[]) {
+  if (!ALLOWED_CHANNELS.has(channel)) {
+    return Promise.reject(new Error(`Blocked IPC channel: ${channel}`))
+  }
+  return ipcRenderer.invoke(channel, ...args)
+}
+
+contextBridge.exposeInMainWorld('aiBrowser', {
+  isDesktop: true,
+  getState: () => safeInvoke('browser:get-state'),
+  setVisible: (visible: boolean) => safeInvoke('browser:set-visible', visible),
+  setBounds: (bounds: { x: number; y: number; width: number; height: number }) =>
+    safeInvoke('browser:set-bounds', bounds),
+  createTab: (url?: string) => safeInvoke('browser:create-tab', url),
+  switchTab: (tabId: string) => safeInvoke('browser:switch-tab', tabId),
+  closeTab: (tabId: string) => safeInvoke('browser:close-tab', tabId),
+  suspendTab: (tabId: string) => safeInvoke('browser:suspend-tab', tabId),
+  restoreTab: (tabId: string) => safeInvoke('browser:restore-tab', tabId),
+  navigate: (tabId: string, url: string) => safeInvoke('browser:navigate', tabId, url),
+  goBack: (tabId: string) => safeInvoke('browser:back', tabId),
+  goForward: (tabId: string) => safeInvoke('browser:forward', tabId),
+  reload: (tabId: string) => safeInvoke('browser:reload', tabId),
+  setZoom: (tabId: string, factor: number) => safeInvoke('browser:zoom', tabId, factor),
+  clearData: () => safeInvoke('browser:clear-data'),
+  observeTab: (tabId: string, options?: Record<string, unknown>) =>
+    safeInvoke('browser:observe', tabId, options),
+  executeAction: (tabId: string, action: Record<string, unknown>) =>
+    safeInvoke('browser:act', tabId, action),
+  captureScreenshot: (tabId: string) => safeInvoke('browser:capture-screenshot', tabId),
+  captureScreenshotBinary: (tabId: string) => safeInvoke('browser:capture-screenshot-binary', tabId),
+  listDownloads: () => safeInvoke('browser:list-downloads'),
+  approveDownload: (id: string, savePath?: string) => safeInvoke('browser:approve-download', id, savePath),
+  cancelDownload: (id: string) => safeInvoke('browser:cancel-download', id),
+  getResourceMetrics: () => safeInvoke('browser:resource-metrics'),
+  setResourceMode: (mode: 'balanced' | 'performance' | 'low-memory') =>
+    safeInvoke('browser:set-resource-mode', mode),
+  listApprovals: () => safeInvoke('security:list-approvals'),
+  decideApproval: (id: string, decision: 'approved' | 'rejected', note?: string) =>
+    safeInvoke('security:decide-approval', id, decision, note),
+  listAudit: (limit?: number) => safeInvoke('security:list-audit', limit),
+  getActiveAgentContext: () => safeInvoke('agent:get-context'),
+  askPage: (tabId: string, question: string) => safeInvoke('agent:ask-page', tabId, question),
+  planTask: (tabId: string, instruction: string) => safeInvoke('agent:plan', tabId, instruction),
+  runTaskPlan: (tabId: string, plan: unknown, approvedStepIds?: string[]) =>
+    safeInvoke('agent:run-plan', tabId, plan, approvedStepIds),
+  pauseAgent: () => safeInvoke('agent:pause'),
+  stopAgent: () => safeInvoke('agent:stop'),
+  getAgentStatus: () => safeInvoke('agent:status'),
+  startRecording: (name?: string) => safeInvoke('skills:record-start', name),
+  stopRecording: () => safeInvoke('skills:record-stop'),
+  getRecordingStatus: () => safeInvoke('skills:record-status'),
+  getAISettings: () => safeInvoke('ai:get-settings'),
+  updateAISettings: (patch: Record<string, unknown>) => safeInvoke('ai:update-settings', patch),
+  setAIKey: (providerId: string, apiKey: string) => safeInvoke('ai:set-key', providerId, apiKey),
+  removeAIKey: (providerId: string) => safeInvoke('ai:remove-key', providerId),
+  testAIConnection: (providerId?: string) => safeInvoke('ai:test-connection', providerId),
+  refreshAIModels: (providerId?: string, onlyFree?: boolean) =>
+    safeInvoke('ai:refresh-models', providerId, onlyFree),
+  getAIUsage: () => safeInvoke('ai:get-usage'),
+  onStateChange: (cb: (state: unknown) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: unknown) => cb(state)
+    ipcRenderer.on('browser:state', listener)
+    return () => ipcRenderer.removeListener('browser:state', listener)
+  },
+  onDownloadsChange: (cb: (downloads: unknown) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, downloads: unknown) => cb(downloads)
+    ipcRenderer.on('browser:downloads', listener)
+    return () => ipcRenderer.removeListener('browser:downloads', listener)
+  },
+})

@@ -1,0 +1,331 @@
+import { app, BrowserWindow, ipcMain } from 'electron'
+import path from 'node:path'
+import { AgentOrchestrator } from './agent/orchestrator/orchestrator'
+import type { TaskPlan } from './agent/planner/planner'
+import { AgentPolicyEngine } from './agent/policy-engine/policy-engine'
+import type { BrowserActionRequest } from './browser/action-engine/action-engine'
+import type { ObservationOptions } from './browser/observation/types'
+import type { ResourceMode } from './browser/resource-manager/resource-manager'
+import { AIService } from './ai/ai-service'
+import type { AISettings } from './ai/ai-settings'
+import type { AIProviderId } from './ai/ai-types'
+import { BrowserSessionManager } from './browser/session-manager/session-manager'
+import { ApprovalGate } from './security/approval-gate/approval-gate'
+import { AuditLogger } from './security/audit/audit-log'
+import { PermissionManager } from './security/permissions/permissions'
+import { SecretVault } from './security/secret-vault/secret-vault'
+import { WorkflowRecorder } from './skills/recorder/recorder'
+import { isTrustedShellOrigin } from './url-validator'
+
+let mainWindow: BrowserWindow | null = null
+let sessionManager: BrowserSessionManager | null = null
+const auditLogger = new AuditLogger({
+  filePath: path.join(app.getPath('userData'), 'logs', 'audit.jsonl'),
+})
+const secretVault = new SecretVault()
+const aiService = new AIService(secretVault, auditLogger)
+const approvalGate = new ApprovalGate(auditLogger)
+const permissionManager = new PermissionManager()
+const policyEngine = new AgentPolicyEngine(permissionManager)
+const workflowRecorder = new WorkflowRecorder()
+let agentOrchestrator: AgentOrchestrator | null = null
+
+function assertTrustedSender(event: Electron.IpcMainInvokeEvent) {
+  const senderUrl = event.senderFrame?.url
+  if (!isTrustedShellOrigin(senderUrl)) {
+    auditLogger.record({
+      actor: 'system',
+      action: 'ipc.rejected_untrusted_origin',
+      target: senderUrl || 'unknown',
+      outcome: 'blocked',
+      severity: 'critical',
+    })
+    throw new Error(`Rejected untrusted IPC sender: ${senderUrl || 'unknown'}`)
+  }
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 1024,
+    minHeight: 700,
+    title: 'GlassFlow AI Browser',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  })
+
+  sessionManager = new BrowserSessionManager(mainWindow)
+  agentOrchestrator = new AgentOrchestrator(
+    sessionManager,
+    policyEngine,
+    approvalGate,
+    auditLogger,
+    aiService,
+  )
+
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (!sessionManager || input.type !== 'keyDown') return
+    const ctrl = input.control || input.meta
+    const state = sessionManager.getState()
+    if (ctrl && input.key.toLowerCase() === 't') {
+      event.preventDefault()
+      sessionManager.createTab('https://example.com')
+    } else if (ctrl && input.key.toLowerCase() === 'w' && state.activeTabId) {
+      event.preventDefault()
+      sessionManager.closeTab(state.activeTabId)
+    } else if (ctrl && input.key.toLowerCase() === 'r' && state.activeTabId && state.visible) {
+      event.preventDefault()
+      sessionManager.reload(state.activeTabId)
+    }
+  })
+
+  const customUrl = process.env.AI_BROWSER_SHELL_URL
+  if (customUrl) {
+    void mainWindow.loadURL(customUrl)
+  } else {
+    void mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'))
+  }
+
+  mainWindow.on('closed', () => {
+    sessionManager?.destroyAll()
+    sessionManager = null
+    mainWindow = null
+  })
+}
+
+function registerIpc() {
+  ipcMain.handle('browser:get-state', (e) => {
+    assertTrustedSender(e)
+    return sessionManager?.getState() ?? { activeTabId: null, visible: false, tabs: [] }
+  })
+  ipcMain.handle('browser:set-visible', (e, visible: boolean) => {
+    assertTrustedSender(e)
+    sessionManager?.setVisible(Boolean(visible))
+    return true
+  })
+  ipcMain.handle('browser:set-bounds', (e, bounds) => {
+    assertTrustedSender(e)
+    sessionManager?.setBounds(bounds)
+    return true
+  })
+  ipcMain.handle('browser:create-tab', (e, url?: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.createTab(url)
+  })
+  ipcMain.handle('browser:switch-tab', (e, tabId: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.switchTab(tabId)
+  })
+  ipcMain.handle('browser:close-tab', (e, tabId: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.closeTab(tabId)
+  })
+  ipcMain.handle('browser:suspend-tab', (e, tabId: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.suspendTab(tabId)
+  })
+  ipcMain.handle('browser:restore-tab', (e, tabId: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.restoreTab(tabId)
+  })
+  ipcMain.handle('browser:navigate', (e, tabId: string, url: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.navigate(tabId, url)
+  })
+  ipcMain.handle('browser:back', (e, tabId: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.goBack(tabId)
+  })
+  ipcMain.handle('browser:forward', (e, tabId: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.goForward(tabId)
+  })
+  ipcMain.handle('browser:reload', (e, tabId: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.reload(tabId)
+  })
+  ipcMain.handle('browser:zoom', (e, tabId: string, factor: number) => {
+    assertTrustedSender(e)
+    return sessionManager?.setZoom(tabId, factor)
+  })
+  ipcMain.handle('browser:clear-data', async (e) => {
+    assertTrustedSender(e)
+    return sessionManager?.clearBrowserData()
+  })
+  ipcMain.handle('browser:observe', async (e, tabId: string, options?: ObservationOptions) => {
+    assertTrustedSender(e)
+    return sessionManager?.observeTab(tabId, options)
+  })
+  ipcMain.handle('browser:act', async (e, tabId: string, action: BrowserActionRequest) => {
+    assertTrustedSender(e)
+    const result = await sessionManager?.executeAction(tabId, action)
+    auditLogger.record({
+      actor: 'agent',
+      action: `browser.act:${action.type}`,
+      target: tabId,
+      outcome: result?.ok ? 'succeeded' : 'failed',
+      severity: 'info',
+      details: { matchedBy: result?.matchedBy, error: result?.error },
+    })
+    return result
+  })
+  ipcMain.handle('browser:capture-screenshot', async (e, tabId: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.captureTabScreenshot(tabId)
+  })
+  ipcMain.handle('browser:capture-screenshot-binary', async (e, tabId: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.captureTabScreenshotBinary(tabId)
+  })
+  ipcMain.handle('browser:list-downloads', (e) => {
+    assertTrustedSender(e)
+    return sessionManager?.downloadManager.listDownloads() ?? []
+  })
+  ipcMain.handle('browser:approve-download', (e, id: string, savePath?: string) => {
+    assertTrustedSender(e)
+    const res = sessionManager?.downloadManager.approveDownload(id, savePath)
+    auditLogger.record({
+      actor: 'user',
+      action: 'download.approved',
+      target: id,
+      outcome: 'approved',
+      severity: 'info',
+      details: { fileName: res?.fileName },
+    })
+    return res
+  })
+  ipcMain.handle('browser:cancel-download', (e, id: string) => {
+    assertTrustedSender(e)
+    const res = sessionManager?.downloadManager.cancelDownload(id)
+    auditLogger.record({
+      actor: 'user',
+      action: 'download.cancelled',
+      target: id,
+      outcome: 'rejected',
+      severity: 'info',
+    })
+    return res
+  })
+  ipcMain.handle('browser:resource-metrics', (e) => {
+    assertTrustedSender(e)
+    return sessionManager?.getResourceMetrics()
+  })
+  ipcMain.handle('browser:set-resource-mode', (e, mode: ResourceMode) => {
+    assertTrustedSender(e)
+    return sessionManager?.setResourceMode(mode)
+  })
+  ipcMain.handle('security:list-approvals', (e) => {
+    assertTrustedSender(e)
+    return approvalGate.listPending()
+  })
+  ipcMain.handle('security:decide-approval', (e, id: string, decision: 'approved' | 'rejected', note?: string) => {
+    assertTrustedSender(e)
+    return approvalGate.decide(id, decision, note)
+  })
+  ipcMain.handle('security:list-audit', (e, limit?: number) => {
+    assertTrustedSender(e)
+    return auditLogger.list(limit)
+  })
+  ipcMain.handle('agent:get-context', async (e) => {
+    assertTrustedSender(e)
+    const state = sessionManager?.getState()
+    if (!state?.activeTabId) {
+      return { ok: false, error: 'No active tab selected' }
+    }
+    const activeTab = state.tabs.find((t) => t.id === state.activeTabId)
+    return agentOrchestrator?.getActiveTabContext(state.activeTabId, Boolean(activeTab?.isLoading))
+  })
+  ipcMain.handle('agent:ask-page', async (e, tabId: string, question: string) => {
+    assertTrustedSender(e)
+    return agentOrchestrator?.askPage(tabId, question)
+  })
+  ipcMain.handle('agent:plan', async (e, tabId: string, instruction: string) => {
+    assertTrustedSender(e)
+    return agentOrchestrator?.planInstruction(tabId, instruction)
+  })
+  ipcMain.handle('agent:run-plan', async (e, tabId: string, plan: TaskPlan, approvedStepIds?: string[]) => {
+    assertTrustedSender(e)
+    return agentOrchestrator?.runPlan(tabId, plan, new Set(approvedStepIds ?? []))
+  })
+  ipcMain.handle('agent:pause', (e) => {
+    assertTrustedSender(e)
+    agentOrchestrator?.pause()
+    return agentOrchestrator?.getRunStatus()
+  })
+  ipcMain.handle('agent:stop', (e) => {
+    assertTrustedSender(e)
+    agentOrchestrator?.stop()
+    return agentOrchestrator?.getRunStatus()
+  })
+  ipcMain.handle('agent:status', (e) => {
+    assertTrustedSender(e)
+    return agentOrchestrator?.getRunStatus()
+  })
+  ipcMain.handle('skills:record-start', (e, name?: string) => {
+    assertTrustedSender(e)
+    return workflowRecorder.start(name)
+  })
+  ipcMain.handle('skills:record-stop', (e) => {
+    assertTrustedSender(e)
+    return workflowRecorder.stop()
+  })
+  ipcMain.handle('skills:record-status', (e) => {
+    assertTrustedSender(e)
+    return { recording: workflowRecorder.isRecording(), workflow: workflowRecorder.getSnapshot() }
+  })
+  ipcMain.handle('ai:get-settings', (e) => {
+    assertTrustedSender(e)
+    return aiService.getPublicSettings()
+  })
+  ipcMain.handle('ai:update-settings', (e, patch: Partial<AISettings>) => {
+    assertTrustedSender(e)
+    return aiService.updateSettings(patch)
+  })
+  ipcMain.handle('ai:set-key', (e, providerId: AIProviderId, apiKey: string) => {
+    assertTrustedSender(e)
+    return aiService.setApiKey(providerId, apiKey)
+  })
+  ipcMain.handle('ai:remove-key', (e, providerId: AIProviderId) => {
+    assertTrustedSender(e)
+    return aiService.removeApiKey(providerId)
+  })
+  ipcMain.handle('ai:test-connection', async (e, providerId?: AIProviderId) => {
+    assertTrustedSender(e)
+    return aiService.testConnection(providerId)
+  })
+  ipcMain.handle('ai:refresh-models', async (e, providerId?: AIProviderId, onlyFree?: boolean) => {
+    assertTrustedSender(e)
+    try {
+      const models = await aiService.refreshModels(providerId, onlyFree)
+      return { ok: true, models }
+    } catch (err) {
+      return { ok: false, models: [], error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+  ipcMain.handle('ai:get-usage', (e) => {
+    assertTrustedSender(e)
+    return aiService.getUsage()
+  })
+}
+
+app.whenReady().then(() => {
+  registerIpc()
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('before-quit', () => {
+  sessionManager?.destroyAll()
+  void auditLogger.shutdown()
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})

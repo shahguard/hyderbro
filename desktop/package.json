@@ -1,0 +1,24 @@
+{
+  "name": "glassflow-ai-browser-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone GlassFlow AI Browser — Electron WebContentsView shell, Browser Intelligence, Learnable Skills, and Social Automation",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "npm run build && electron dist/main.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "benchmark": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/benchmarks/phase1a-benchmark.ts"
+  },
+  "dependencies": {
+    "playwright-core": "^1.52.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "electron": "^45.8.2",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}
