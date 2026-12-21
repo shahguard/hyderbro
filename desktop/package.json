@@ -10,7 +10,30 @@
     "start": "npm run build && electron dist/main.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "benchmark": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/benchmarks/phase1a-benchmark.ts"
+    "benchmark": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/benchmarks/phase1a-benchmark.ts",
+    "dist:win": "npm run build && electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "com.glassflow.aibrowser",
+    "productName": "GlassFlow AI Browser",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
   },
   "dependencies": {
     "playwright-core": "^1.52.0"
@@ -18,6 +41,7 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.8.3",
     "vitest": "^3.1.3"
   }

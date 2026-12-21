@@ -1,6 +1,7 @@
 node_modules/
 desktop/node_modules/
 desktop/dist/
+desktop/release/
 .agent-cache/
 *.log
 .DS_Store
