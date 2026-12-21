@@ -60,6 +60,7 @@ function createWindow() {
     height: 920,
     minWidth: 1024,
     minHeight: 700,
+    show: true,
     title: 'GlassFlow AI Browser',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -67,6 +68,11 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
     },
+  })
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.show()
+    mainWindow?.focus()
   })
 
   sessionManager = new BrowserSessionManager(mainWindow)
