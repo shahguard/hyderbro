@@ -5,6 +5,7 @@ import type { WorkflowRecorder } from '../../skills/recorder/recorder'
 import { isLocalPrivilegedUrl, validateNavigationUrl } from '../../url-validator'
 import { BrowserActionEngine, type BrowserActionRequest } from '../action-engine/action-engine'
 import { CdpSessionManager } from '../cdp/cdp-session-manager'
+import type { HistoryStore } from '../history/history-store'
 import { PageObserver } from '../observation/page-observer'
 import type { ObservationOptions } from '../observation/types'
 import { ResourceManager, type ResourceMode, type TabLifecycleInfo } from '../resource-manager/resource-manager'
@@ -24,6 +25,7 @@ export interface TabSnapshot {
   zoomFactor: number
   lastError: string | null
   suspended: boolean
+  isHome: boolean
 }
 
 export interface ViewportBounds {
@@ -126,9 +128,11 @@ export class BrowserSessionManager {
   private resourceTimer: NodeJS.Timeout | null = null
   private recorder: WorkflowRecorder | null = null
   private recordTimer: NodeJS.Timeout | null = null
+  private historyStore: HistoryStore | null = null
 
-  constructor(win: BrowserWindow) {
+  constructor(win: BrowserWindow, historyStore?: HistoryStore) {
     this.win = win
+    this.historyStore = historyStore ?? null
     const defaultDir = app.getPath('downloads') || path.join(process.cwd(), 'downloads')
     this.downloadManager = new DownloadManager(defaultDir, (records) => {
       if (!this.win.isDestroyed()) {
@@ -195,7 +199,12 @@ export class BrowserSessionManager {
   private syncLayout() {
     for (const [id, tab] of this.tabs.entries()) {
       if (!tab.view) continue
-      const shouldShow = this.visible && id === this.activeTabId && this.bounds.width > 0 && this.bounds.height > 0
+      const shouldShow =
+        this.visible &&
+        id === this.activeTabId &&
+        !tab.snapshot.isHome &&
+        this.bounds.width > 0 &&
+        this.bounds.height > 0
       tab.view.setVisible(shouldShow)
       if (shouldShow) {
         tab.view.setBounds(this.bounds)
@@ -244,6 +253,7 @@ export class BrowserSessionManager {
       tab.snapshot.title = wc.getTitle() || tab.snapshot.url
       tab.snapshot.canGoBack = wc.navigationHistory.canGoBack()
       tab.snapshot.canGoForward = wc.navigationHistory.canGoForward()
+      this.historyStore?.recordVisit(tab.snapshot.url, tab.snapshot.title)
       if (this.recorder?.isRecording() && !this.recorder.isPaused() && tab.id === this.activeTabId) {
         this.recorder.recordStep({
           kind: 'navigate',
@@ -283,25 +293,27 @@ export class BrowserSessionManager {
     return view
   }
 
-  createTab(initialUrl = 'https://example.com'): { ok: boolean; tabId?: string; error?: string } {
+  createTab(initialUrl = 'glassflow://home'): { ok: boolean; tabId?: string; error?: string } {
     const validated = validateNavigationUrl(initialUrl)
     if (!validated.ok) return { ok: false, error: validated.error }
     if (isLocalPrivilegedUrl(validated.url)) {
       return { ok: false, error: 'Blocked navigation to local privileged host inside remote tab.' }
     }
 
+    const isHome = validated.url === 'glassflow://home'
     const id = crypto.randomUUID()
     const snapshot: TabSnapshot = {
       id,
-      title: 'New Tab',
+      title: isHome ? 'New Tab' : 'Loading...',
       url: validated.url,
       favicon: null,
-      isLoading: true,
+      isLoading: !isHome,
       canGoBack: false,
       canGoForward: false,
       zoomFactor: 1,
       lastError: null,
       suspended: false,
+      isHome,
     }
 
     const tab: ManagedTab = {
@@ -314,7 +326,9 @@ export class BrowserSessionManager {
       hasApprovedWorkflow: false,
     }
 
-    tab.view = this.createWebContentsViewForTab(tab, validated.url)
+    if (!isHome) {
+      tab.view = this.createWebContentsViewForTab(tab, validated.url)
+    }
     this.tabs.set(id, tab)
     this.activeTabId = id
     this.enforceResourcePolicy()
@@ -360,6 +374,13 @@ export class BrowserSessionManager {
   restoreTab(tabId: string): { ok: boolean } {
     const tab = this.tabs.get(tabId)
     if (!tab) return { ok: false }
+    if (tab.snapshot.isHome) {
+      tab.snapshot.suspended = false
+      tab.snapshot.isLoading = false
+      this.syncLayout()
+      this.emitState()
+      return { ok: true }
+    }
     if (!tab.snapshot.suspended && tab.view) return { ok: true }
 
     tab.snapshot.suspended = false
@@ -406,11 +427,24 @@ export class BrowserSessionManager {
     tab.snapshot.lastError = null
     tab.snapshot.url = validated.url
     this.observer.invalidateTab(tabId)
+
+    if (validated.url === 'glassflow://home') {
+      tab.snapshot.isHome = true
+      tab.snapshot.title = 'New Tab'
+      tab.snapshot.isLoading = false
+      this.syncLayout()
+      this.emitState()
+      return { ok: true, url: validated.url }
+    }
+
+    tab.snapshot.isHome = false
     if (tab.snapshot.suspended || !tab.view) {
       this.restoreTab(tabId)
     } else {
       void tab.view.webContents.loadURL(validated.url)
     }
+    this.syncLayout()
+    this.emitState()
     return { ok: true, url: validated.url }
   }
 

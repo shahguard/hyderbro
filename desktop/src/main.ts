@@ -1,15 +1,21 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
+import fs from 'node:fs'
 import path from 'node:path'
 import { AgentOrchestrator } from './agent/orchestrator/orchestrator'
 import type { TaskPlan } from './agent/planner/planner'
 import { AgentPolicyEngine } from './agent/policy-engine/policy-engine'
 import type { BrowserActionRequest } from './browser/action-engine/action-engine'
+import { BookmarkManager } from './browser/bookmarks/bookmark-manager'
+import { HistoryStore } from './browser/history/history-store'
+import { HomeSettingsStore, resolveSearchOrNavigateUrl, type HomeSettings } from './browser/home/home-store'
 import type { ObservationOptions } from './browser/observation/types'
 import type { ResourceMode } from './browser/resource-manager/resource-manager'
 import { AIService } from './ai/ai-service'
 import type { AISettings } from './ai/ai-settings'
 import type { AIProviderId } from './ai/ai-types'
-import { BrowserSessionManager } from './browser/session-manager/session-manager'
+import { AI_BROWSER_PARTITION, BrowserSessionManager } from './browser/session-manager/session-manager'
+import { detectChromeWebStoreUrl } from './extensions/extension-compat'
+import { ExtensionManager } from './extensions/extension-manager'
 import { ApprovalGate } from './security/approval-gate/approval-gate'
 import { AuditLogger } from './security/audit/audit-log'
 import { PermissionManager } from './security/permissions/permissions'
@@ -29,6 +35,10 @@ let sessionManager: BrowserSessionManager | null = null
 let skillRuntimeManager: SkillRuntimeManager | null = null
 let skillManager: SkillManager | null = null
 let skillRunner: SkillRunner | null = null
+let homeStore: HomeSettingsStore | null = null
+let bookmarkManager: BookmarkManager | null = null
+let historyStore: HistoryStore | null = null
+let extensionManager: ExtensionManager | null = null
 const auditLogger = new AuditLogger({
   filePath: path.join(app.getPath('userData'), 'logs', 'audit.jsonl'),
 })
@@ -75,7 +85,25 @@ function createWindow() {
     mainWindow?.focus()
   })
 
-  sessionManager = new BrowserSessionManager(mainWindow)
+  homeStore = new HomeSettingsStore(path.join(app.getPath('userData'), 'home-settings.json'))
+  bookmarkManager = new BookmarkManager(path.join(app.getPath('userData'), 'bookmarks.json'))
+  historyStore = new HistoryStore(path.join(app.getPath('userData'), 'history.json'))
+  sessionManager = new BrowserSessionManager(mainWindow, historyStore)
+
+  const browserSes = session.fromPartition(AI_BROWSER_PARTITION)
+  extensionManager = new ExtensionManager(
+    path.join(app.getPath('userData'), 'extensions'),
+    path.join(app.getPath('userData'), 'extensions-state.json'),
+    {
+      loadExtension: (dir) => browserSes.extensions.loadExtension(dir),
+      removeExtension: (extId) => browserSes.extensions.removeExtension(extId),
+      getLoadedExtensions: () => browserSes.extensions.getAllExtensions(),
+    },
+    approvalGate,
+    auditLogger,
+    sessionManager.resourceManager,
+  )
+  void extensionManager.loadEnabledExtensions()
   skillRuntimeManager = new SkillRuntimeManager(
     sessionManager.resourceManager,
     approvalGate,
@@ -102,7 +130,10 @@ function createWindow() {
     const state = sessionManager.getState()
     if (ctrl && input.key.toLowerCase() === 't') {
       event.preventDefault()
-      sessionManager.createTab('https://example.com')
+      sessionManager.createTab('glassflow://home')
+    } else if (ctrl && input.shift && input.key.toLowerCase() === 'a') {
+      event.preventDefault()
+      mainWindow?.webContents.send('ui:toggle-agent-sidebar')
     } else if (ctrl && input.key.toLowerCase() === 'w' && state.activeTabId) {
       event.preventDefault()
       sessionManager.closeTab(state.activeTabId)
@@ -410,6 +441,137 @@ function registerIpc() {
   ipcMain.handle('ai:get-usage', (e) => {
     assertTrustedSender(e)
     return aiService.getUsage()
+  })
+  ipcMain.handle('home:get-settings', (e) => {
+    assertTrustedSender(e)
+    return homeStore?.getSettings()
+  })
+  ipcMain.handle('home:update-settings', (e, patch: Partial<Omit<HomeSettings, 'shortcuts'>>) => {
+    assertTrustedSender(e)
+    return homeStore?.updateSettings(patch)
+  })
+  ipcMain.handle('home:pick-wallpaper', async (e) => {
+    assertTrustedSender(e)
+    if (!mainWindow) return { ok: false }
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select Home Wallpaper',
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    })
+    if (res.canceled || res.filePaths.length === 0) return { ok: false }
+    const file = res.filePaths[0]
+    const ext = path.extname(file).toLowerCase().replace('.', '') || 'png'
+    const mime = ext === 'jpg' ? 'jpeg' : ext
+    const dataUrl = `data:image/${mime};base64,${fs.readFileSync(file).toString('base64')}`
+    const settings = homeStore?.updateSettings({ wallpaperDataUrl: dataUrl })
+    return { ok: true, settings }
+  })
+  ipcMain.handle('home:add-shortcut', (e, input: { title: string; url: string }) => {
+    assertTrustedSender(e)
+    return homeStore?.addShortcut(input)
+  })
+  ipcMain.handle('home:update-shortcut', (e, id: string, patch: { title?: string; url?: string }) => {
+    assertTrustedSender(e)
+    return homeStore?.updateShortcut(id, patch)
+  })
+  ipcMain.handle('home:delete-shortcut', (e, id: string) => {
+    assertTrustedSender(e)
+    return homeStore?.deleteShortcut(id) ?? false
+  })
+  ipcMain.handle('home:reorder-shortcuts', (e, orderedIds: string[]) => {
+    assertTrustedSender(e)
+    return homeStore?.reorderShortcuts(orderedIds) ?? []
+  })
+  ipcMain.handle('home:resolve-input', (e, rawInput: string) => {
+    assertTrustedSender(e)
+    const engine = homeStore?.getSettings().searchEngine ?? 'google'
+    return resolveSearchOrNavigateUrl(rawInput, engine)
+  })
+  ipcMain.handle('bookmarks:snapshot', (e) => {
+    assertTrustedSender(e)
+    return bookmarkManager?.getSnapshot()
+  })
+  ipcMain.handle('bookmarks:add', (e, input: { title: string; url: string; folderId?: string | null; starred?: boolean; favicon?: string }) => {
+    assertTrustedSender(e)
+    return bookmarkManager?.addBookmark(input)
+  })
+  ipcMain.handle('bookmarks:update', (e, id: string, patch: { title?: string; url?: string; folderId?: string | null; starred?: boolean }) => {
+    assertTrustedSender(e)
+    return bookmarkManager?.updateBookmark(id, patch)
+  })
+  ipcMain.handle('bookmarks:remove', (e, id: string) => {
+    assertTrustedSender(e)
+    return bookmarkManager?.removeBookmark(id) ?? false
+  })
+  ipcMain.handle('bookmarks:create-folder', (e, name: string) => {
+    assertTrustedSender(e)
+    return bookmarkManager?.createFolder(name)
+  })
+  ipcMain.handle('bookmarks:toggle-star', (e, url: string, title?: string, favicon?: string) => {
+    assertTrustedSender(e)
+    return bookmarkManager?.toggleStar(url, title, favicon)
+  })
+  ipcMain.handle('bookmarks:search', (e, query: string) => {
+    assertTrustedSender(e)
+    return bookmarkManager?.search(query) ?? []
+  })
+  ipcMain.handle('bookmarks:export', (e) => {
+    assertTrustedSender(e)
+    return bookmarkManager?.exportJson() ?? '{}'
+  })
+  ipcMain.handle('bookmarks:import', (e, raw: string) => {
+    assertTrustedSender(e)
+    return bookmarkManager?.importJson(raw) ?? { importedCount: 0 }
+  })
+  ipcMain.handle('history:list', (e, query?: string) => {
+    assertTrustedSender(e)
+    return historyStore?.list(query) ?? []
+  })
+  ipcMain.handle('history:clear', (e) => {
+    assertTrustedSender(e)
+    historyStore?.clear()
+    return true
+  })
+  ipcMain.handle('extensions:list', (e) => {
+    assertTrustedSender(e)
+    return extensionManager?.listExtensions() ?? []
+  })
+  ipcMain.handle('extensions:compat', (e) => {
+    assertTrustedSender(e)
+    return extensionManager?.getCompatibilityMatrix() ?? []
+  })
+  ipcMain.handle('extensions:detect-webstore', (e, url: string) => {
+    assertTrustedSender(e)
+    return detectChromeWebStoreUrl(url)
+  })
+  ipcMain.handle('extensions:pick-and-request', async (e, kind: 'unpacked' | 'package') => {
+    assertTrustedSender(e)
+    if (!mainWindow || !extensionManager) return { ok: false, error: 'Window not ready' }
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: kind === 'unpacked' ? 'Select Unpacked Extension Folder' : 'Select Extension Package (.zip / .crx)',
+      properties: [kind === 'unpacked' ? 'openDirectory' : 'openFile'],
+      filters: kind === 'package' ? [{ name: 'Extension Package', extensions: ['zip', 'crx'] }] : undefined,
+    })
+    if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true }
+    const sourcePath = res.filePaths[0]
+    const req = extensionManager.requestInstallApproval(sourcePath, kind)
+    return { ok: true, sourcePath, sourceKind: kind, ...req }
+  })
+  ipcMain.handle('extensions:install', async (e, sourcePath: string, sourceKind: 'unpacked' | 'package', approvalId: string) => {
+    assertTrustedSender(e)
+    return extensionManager?.installExtension(sourcePath, sourceKind, approvalId)
+  })
+  ipcMain.handle('extensions:set-enabled', async (e, id: string, enabled: boolean) => {
+    assertTrustedSender(e)
+    return extensionManager?.setEnabled(id, Boolean(enabled))
+  })
+  ipcMain.handle('extensions:reload', async (e, id: string) => {
+    assertTrustedSender(e)
+    return extensionManager?.reloadExtension(id)
+  })
+  ipcMain.handle('extensions:remove', (e, id: string) => {
+    assertTrustedSender(e)
+    return extensionManager?.removeExtension(id) ?? false
   })
 }
 

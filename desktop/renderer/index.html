@@ -4,69 +4,181 @@
     <meta charset="UTF-8" />
     <title>GlassFlow AI Browser</title>
     <style>
+      :root {
+        --bg: #0f172a;
+        --bg-elev: #020617;
+        --surface: rgba(15, 23, 42, 0.85);
+        --border: #1e293b;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --accent: #3b82f6;
+      }
+      body.light {
+        --bg: #f8fafc;
+        --bg-elev: #e2e8f0;
+        --surface: rgba(255, 255, 255, 0.88);
+        --border: #cbd5e1;
+        --text: #0f172a;
+        --muted: #475569;
+      }
       * { box-sizing: border-box; }
-      body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-      .tabs { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #020617; border-bottom: 1px solid #1e293b; height: 40px; }
-      .tab { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; background: #1e293b; color: #cbd5e1; cursor: pointer; font-size: 12px; max-width: 200px; }
+      body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+      .tabs { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--bg-elev); border-bottom: 1px solid var(--border); height: 40px; }
+      .tab { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; background: #1e293b; color: #cbd5e1; cursor: pointer; font-size: 12px; max-width: 210px; transition: background 0.15s; }
+      body.light .tab { background: #cbd5e1; color: #1e293b; }
       .tab.active { background: #334155; color: #fff; }
+      body.light .tab.active { background: #fff; color: #0f172a; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
       .tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #0f172a; border-bottom: 1px solid #1e293b; height: 44px; }
-      button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+      .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--bg); border-bottom: 1px solid var(--border); height: 46px; }
+      button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 12px; transition: background 0.15s, transform 0.1s; }
+      body.light button { background: #fff; color: #0f172a; border-color: #cbd5e1; }
       button:hover { background: #334155; }
+      body.light button:hover { background: #e2e8f0; }
+      button.icon-btn { padding: 5px 8px; font-size: 13px; }
       button.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
       button.primary:hover { background: #1d4ed8; }
       button.danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
-      input, select { background: #020617; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 6px 10px; font-size: 12px; }
-      #url-input { flex: 1; font-size: 13px; }
-      .workspace { flex: 1; display: flex; min-height: 0; }
-      #viewport { flex: 1; background: #020617; }
-      #sidebar { width: 410px; border-left: 1px solid #1e293b; background: #0b1120; display: flex; flex-direction: column; min-height: 0; }
-      .sidebar-nav { display: flex; border-bottom: 1px solid #1e293b; background: #020617; }
-      .sidebar-tab { flex: 1; border: none; border-radius: 0; background: transparent; padding: 8px 4px; font-size: 11px; color: #94a3b8; border-bottom: 2px solid transparent; }
-      .sidebar-tab.active { color: #f8fafc; border-bottom-color: #3b82f6; background: #0f172a; font-weight: 600; }
+      button.starred { color: #facc15; border-color: #ca8a04; }
+      input, select { background: var(--bg-elev); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 12px; }
+      #url-input { flex: 1; font-size: 13px; border-radius: 999px; padding: 6px 14px; }
+      .workspace { flex: 1; display: flex; min-height: 0; position: relative; }
+      #viewport { flex: 1; position: relative; overflow: hidden; background: #020617; }
+      /* HOME PAGE */
+      #home-view {
+        position: absolute; inset: 0; display: flex; flex-direction: column;
+        background: radial-gradient(circle at 20% 20%, #1e3a8a 0%, #0f172a 48%, #020617 100%);
+        background-size: cover; background-position: center; background-repeat: no-repeat;
+        overflow-y: auto;
+      }
+      #home-overlay {
+        flex: 1; display: flex; flex-direction: column; padding: 18px 28px;
+        background: rgba(2, 6, 23, 0.45);
+      }
+      #home-overlay.no-dim { background: transparent; }
+      .home-top-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      .home-top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      .pill-btn { background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(10px); color: #f8fafc; border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 6px 12px; font-size: 12px; }
+      .pill-btn:hover { background: rgba(30, 41, 59, 0.9); }
+      .home-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; max-width: 720px; width: 100%; margin: 0 auto; padding-bottom: 40px; }
+      .home-brand { font-size: 32px; font-weight: 700; letter-spacing: -0.5px; color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,0.45); }
+      .home-search-wrap {
+        width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+        border-radius: 999px; background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(14px);
+        border: 1px solid rgba(255,255,255,0.22); box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+      }
+      .home-search-wrap input { flex: 1; border: none; background: transparent; color: #fff; font-size: 15px; outline: none; padding: 4px; }
+      .shortcuts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px; width: 100%; }
+      .shortcut-tile {
+        position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px;
+        padding: 14px 8px; border-radius: 14px; background: rgba(15, 23, 42, 0.68);
+        backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.12);
+        color: #f8fafc; cursor: pointer; transition: transform 0.15s, background 0.15s;
+      }
+      .shortcut-tile:hover { transform: translateY(-2px); background: rgba(30, 41, 59, 0.85); }
+      .shortcut-icon { width: 38px; height: 38px; border-radius: 10px; background: rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; overflow: hidden; }
+      .shortcut-icon img { width: 24px; height: 24px; object-fit: contain; }
+      .shortcut-title { font-size: 12px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
+      .shortcut-actions { position: absolute; top: 4px; right: 4px; display: none; gap: 2px; }
+      .shortcut-tile:hover .shortcut-actions { display: flex; }
+      .shortcut-actions button { padding: 1px 5px; font-size: 10px; border-radius: 4px; }
+      /* COLLAPSIBLE RESIZABLE SIDEBAR */
+      #sidebar-resizer { width: 5px; cursor: col-resize; background: var(--border); display: none; }
+      #sidebar-resizer.open { display: block; }
+      #sidebar { width: 410px; min-width: 280px; max-width: 680px; border-left: 1px solid var(--border); background: #0b1120; display: none; flex-direction: column; min-height: 0; }
+      #sidebar.open { display: flex; }
+      body.light #sidebar { background: #f1f5f9; }
+      .sidebar-nav { display: flex; border-bottom: 1px solid var(--border); background: var(--bg-elev); }
+      .sidebar-tab { flex: 1; border: none; border-radius: 0; background: transparent; padding: 9px 4px; font-size: 11px; color: var(--muted); border-bottom: 2px solid transparent; }
+      .sidebar-tab.active { color: var(--text); border-bottom-color: var(--accent); background: var(--bg); font-weight: 600; }
       .panel { display: none; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
       .panel.active { display: flex; }
-      .panel-header { padding: 8px 12px; border-bottom: 1px solid #1e293b; font-weight: 600; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
-      .ctx-card { margin: 8px 10px 0; padding: 8px 10px; border: 1px solid #1e293b; border-radius: 8px; background: #0f172a; font-size: 11px; display: flex; flex-direction: column; gap: 3px; }
+      .panel-header { padding: 8px 12px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+      .ctx-card { margin: 8px 10px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); font-size: 11px; display: flex; flex-direction: column; gap: 3px; }
       .ctx-row { display: flex; justify-content: space-between; gap: 8px; }
-      .ctx-val { color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+      .ctx-val { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
       .badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; background: #1e293b; color: #cbd5e1; }
       .badge.warn { background: #78350f; color: #fde68a; }
       .badge.ok { background: #064e3b; color: #a7f3d0; }
-      .quick-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; border-bottom: 1px solid #1e293b; }
+      .quick-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
       .quick-actions button { font-size: 11px; padding: 3px 8px; }
       .chat-log { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
       .msg { padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
-      .msg.user { background: #1e3a8a; align-self: flex-end; max-width: 88%; }
-      .msg.agent { background: #1e293b; align-self: flex-start; max-width: 96%; color: #e2e8f0; }
-      .plan-box { border-top: 1px solid #1e293b; padding: 8px 10px; max-height: 170px; overflow-y: auto; background: #020617; font-size: 11px; }
-      .plan-step { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid #0f172a; gap: 6px; }
-      .chat-input-row { padding: 8px 10px; border-top: 1px solid #1e293b; display: flex; gap: 6px; background: #020617; }
+      .msg.user { background: #1e3a8a; color: #fff; align-self: flex-end; max-width: 88%; }
+      .msg.agent { background: #1e293b; color: #e2e8f0; align-self: flex-start; max-width: 96%; }
+      .plan-box { border-top: 1px solid var(--border); padding: 8px 10px; max-height: 160px; overflow-y: auto; background: var(--bg-elev); font-size: 11px; }
+      .plan-step { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--border); gap: 6px; }
+      .chat-input-row { padding: 8px 10px; border-top: 1px solid var(--border); display: flex; gap: 6px; background: var(--bg-elev); }
       .chat-input-row input { flex: 1; }
-      pre.raw-output { flex: 1; margin: 0; padding: 10px; overflow: auto; font-size: 11px; line-height: 1.4; color: #94a3b8; white-space: pre-wrap; word-break: break-word; }
-      .section-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; font-size: 12px; }
+      pre.raw-output { flex: 1; margin: 0; padding: 10px; overflow: auto; font-size: 11px; line-height: 1.4; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+      .section-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; font-size: 12px; flex: 1; min-height: 0; }
+      /* MODAL OVERLAY (Bookmarks / History / Extensions / Settings) */
+      #modal-backdrop { position: fixed; inset: 0; background: rgba(2,6,23,0.72); display: none; align-items: center; justify-content: center; z-index: 50; }
+      #modal-backdrop.open { display: flex; }
+      #modal-card { width: 680px; max-width: 92vw; max-height: 82vh; background: var(--bg); border: 1px solid var(--border); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.5); }
+      #modal-header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 14px; }
+      #modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
+      .list-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-elev); }
     </style>
   </head>
   <body>
     <div class="tabs" id="tab-bar">
-      <button id="new-tab-btn">+ New Tab</button>
+      <button id="new-tab-btn" class="icon-btn">+</button>
     </div>
     <div class="toolbar">
-      <button id="back-btn">&larr;</button>
-      <button id="fwd-btn">&rarr;</button>
-      <button id="reload-btn">&#x21bb;</button>
-      <input id="url-input" type="text" value="https://example.com" />
-      <button id="go-btn">Go</button>
-      <button id="observe-btn">Observe Page</button>
+      <button id="back-btn" class="icon-btn" title="Back">&larr;</button>
+      <button id="fwd-btn" class="icon-btn" title="Forward">&rarr;</button>
+      <button id="reload-btn" class="icon-btn" title="Reload">&#x21bb;</button>
+      <button id="home-btn" class="icon-btn" title="Home">&#x2302;</button>
+      <button id="star-btn" class="icon-btn" title="Star / Bookmark this page">&#9734;</button>
+      <input id="url-input" type="text" placeholder="Search Google or type a URL..." />
+      <button id="webstore-install-btn" class="primary" style="display:none;">Install Extension</button>
+      <button id="bookmarks-btn" class="icon-btn" title="Bookmarks">&#x1F516;</button>
+      <button id="extensions-btn" class="icon-btn" title="Extensions">&#x1F9E9;</button>
+      <button id="agent-toggle-btn" title="Toggle AI Agent (Ctrl+Shift+A)">&#x2728; AI Agent</button>
+      <button id="settings-btn" class="icon-btn" title="Browser Settings">&#9881;</button>
     </div>
+
     <div class="workspace">
-      <div id="viewport"></div>
+      <div id="viewport">
+        <!-- HOME PAGE (shown when active tab is glassflow://home) -->
+        <div id="home-view">
+          <div id="home-overlay">
+            <div class="home-top-bar">
+              <div class="home-top-actions">
+                <button class="pill-btn" id="home-starred-btn">&#9733; Starred</button>
+                <button class="pill-btn" id="home-bookmarks-btn">&#x1F516; Bookmarks</button>
+                <button class="pill-btn" id="home-history-btn">&#x1F552; History</button>
+                <button class="pill-btn" id="home-extensions-btn">&#x1F9E9; Extensions</button>
+                <button class="pill-btn" id="home-settings-btn">&#9881; Settings</button>
+              </div>
+              <div class="home-top-actions">
+                <button class="pill-btn" id="home-wallpaper-btn">Change Wallpaper</button>
+                <button class="pill-btn" id="home-wallpaper-clear-btn">Reset Wallpaper</button>
+              </div>
+            </div>
+            <div class="home-center">
+              <div class="home-brand">GlassFlow</div>
+              <div class="home-search-wrap">
+                <span>&#x1F50D;</span>
+                <input id="home-search-input" type="text" placeholder="Search Google or type a URL..." />
+                <button id="home-search-clear" class="icon-btn" title="Clear">&times;</button>
+                <button id="home-search-go" class="primary">Search</button>
+              </div>
+              <div class="shortcuts-grid" id="shortcuts-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="sidebar-resizer"></div>
+      <!-- COLLAPSIBLE AI AGENT SIDE PANEL (CLOSED BY DEFAULT) -->
       <aside id="sidebar">
         <div class="sidebar-nav">
           <button class="sidebar-tab active" data-panel="agent">AI Agent</button>
           <button class="sidebar-tab" data-panel="observation">Observation</button>
           <button class="sidebar-tab" data-panel="skills">Skills</button>
-          <button class="sidebar-tab" data-panel="settings">AI Models</button>
+          <button class="sidebar-tab" data-panel="ai-models">AI Models</button>
+          <button class="sidebar-tab" data-panel="settings">Settings</button>
         </div>
 
         <!-- 1. AI AGENT PANEL -->
@@ -75,7 +187,7 @@
             <span>Active Tab Context</span>
             <button id="refresh-ctx-btn">Refresh</button>
           </div>
-          <div class="ctx-card" id="ctx-card">
+          <div class="ctx-card">
             <div class="ctx-row"><span>Title</span><span class="ctx-val" id="ctx-title">—</span></div>
             <div class="ctx-row"><span>Domain</span><span class="ctx-val" id="ctx-domain">—</span></div>
             <div class="ctx-row"><span>URL</span><span class="ctx-val" id="ctx-url">—</span></div>
@@ -95,7 +207,7 @@
             <button data-quick="Show links">Links</button>
           </div>
           <div class="chat-log" id="chat-log">
-            <div class="msg agent">Ask about the active tab, summarize it, inspect elements, or enter a task (e.g., "scroll down" or "click More information").</div>
+            <div class="msg agent">Ask about the active tab, summarize it, inspect elements, or enter a task.</div>
           </div>
           <div class="plan-box" id="plan-box" style="display: none;"></div>
           <div class="chat-input-row">
@@ -111,24 +223,30 @@
         <section id="panel-observation" class="panel">
           <div class="panel-header">
             <span>Page Observation</span>
-            <span class="badge" id="status-badge">idle</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button id="observe-btn">Observe</button>
+              <span class="badge" id="status-badge">idle</span>
+            </div>
           </div>
-          <pre class="raw-output" id="observation-output">Click "Observe Page" to inspect DOM, accessibility elements, forms, and tables.</pre>
+          <pre class="raw-output" id="observation-output">Click "Observe" on any web tab to inspect DOM, accessibility tree, forms, and tables.</pre>
         </section>
 
-        <!-- 3. AUTOMATION SKILLS PANEL -->
+        <!-- 3. FULL-HEIGHT AUTOMATION SKILLS WORKSPACE -->
         <section id="panel-skills" class="panel">
           <div class="panel-header">
-            <span>Skills Library &amp; Recorder</span>
+            <span>Automation Skills</span>
             <span class="badge" id="rec-badge">idle</span>
           </div>
           <div class="section-body">
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
               <button id="rec-btn" class="primary">Record</button>
               <button id="rec-pause-btn" disabled>Pause</button>
-              <button id="rec-convert-btn" disabled>Convert to Skill</button>
+              <button id="rec-convert-btn" disabled>Convert</button>
+              <button id="save-skill-btn" disabled>Save Draft</button>
+              <button id="save-ver-btn" disabled>Save v+</button>
+              <button id="run-skill-btn" class="primary" disabled>Run</button>
             </div>
-            <div style="display: flex; gap: 6px; align-items: center; margin-top: 4px;">
+            <div style="display: flex; gap: 6px; align-items: center;">
               <select id="skills-filter-select" style="flex: 1;">
                 <option value="all">Filter: All</option>
                 <option value="enabled">Enabled</option>
@@ -139,28 +257,20 @@
               </select>
               <button id="skills-refresh-btn">Refresh</button>
             </div>
-            <div id="skills-table" style="display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto;"></div>
-            <div style="display: flex; gap: 6px; align-items: center; margin-top: 4px;">
-              <select id="saved-skill-select" style="flex: 1;">
-                <option value="">Saved Workflow Skills (none)</option>
-              </select>
-              <button id="save-skill-btn" disabled>Save Draft</button>
-              <button id="save-ver-btn" disabled>Save v+</button>
-              <button id="run-skill-btn" class="primary" disabled>Run</button>
-            </div>
+            <div id="skills-table" style="display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 180px; overflow-y: auto;"></div>
+            <select id="saved-skill-select">
+              <option value="">Saved Workflow Skills (none)</option>
+            </select>
             <div id="saved-steps-editor" style="display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto;"></div>
-            <pre class="raw-output" id="skills-output" style="border: 1px solid #1e293b; border-radius: 6px; min-height: 90px;">Select a skill or start recording.</pre>
+            <pre class="raw-output" id="skills-output" style="border: 1px solid var(--border); border-radius: 6px; min-height: 90px; max-height: 130px;">Select a skill or start recording.</pre>
           </div>
         </section>
 
-        <!-- 4. AI MODELS / SETTINGS PANEL -->
-        <section id="panel-settings" class="panel">
-          <div class="panel-header">
-            <span>AI Providers &amp; Resources</span>
-            <button id="refresh-metrics-btn">Metrics</button>
-          </div>
+        <!-- 4. AI MODELS PANEL -->
+        <section id="panel-ai-models" class="panel">
+          <div class="panel-header"><span>AI Providers &amp; Models</span></div>
           <div class="section-body">
-            <label style="font-size: 11px; color: #94a3b8;">AI Provider</label>
+            <label style="font-size: 11px; color: var(--muted);">AI Provider</label>
             <select id="ai-provider-select">
               <option value="openrouter">OpenRouter (Preferred)</option>
               <option value="openai-compatible">OpenAI-Compatible</option>
@@ -173,32 +283,50 @@
               <option value="local">Local Endpoint (Ollama/vLLM)</option>
             </select>
             <div style="display: flex; gap: 6px;">
-              <input id="ai-key-input" type="password" placeholder="Enter API key (stored in SecretVault)" style="flex: 1;" />
-              <button id="ai-save-key-btn" class="primary">Save Key</button>
+              <input id="ai-key-input" type="password" placeholder="API key (stored in SecretVault)" style="flex: 1;" />
+              <button id="ai-save-key-btn" class="primary">Save</button>
               <button id="ai-remove-key-btn" class="danger">Remove</button>
             </div>
             <div style="display: flex; gap: 6px; align-items: center;">
-              <button id="ai-test-btn">Test Connection</button>
+              <button id="ai-test-btn">Test</button>
               <button id="ai-refresh-models-btn">Refresh Models</button>
               <label style="font-size: 11px; display: flex; align-items: center; gap: 4px;">
                 <input id="ai-free-only" type="checkbox" /> Free only
               </label>
             </div>
-            <div id="ai-status-msg" style="font-size: 11px; color: #94a3b8;">Key status: checking...</div>
-            <select id="ai-model-select">
-              <option value="">Select model (refresh to load)</option>
-            </select>
+            <div id="ai-status-msg" style="font-size: 11px; color: var(--muted);">Key status: checking...</div>
+            <select id="ai-model-select"><option value="">Select model</option></select>
+          </div>
+        </section>
 
-            <label style="font-size: 11px; color: #94a3b8; margin-top: 6px;">Resource Mode (8 GB RAM Policy)</label>
+        <!-- 5. RESOURCE SETTINGS PANEL -->
+        <section id="panel-settings" class="panel">
+          <div class="panel-header">
+            <span>Resources &amp; Policy</span>
+            <button id="refresh-metrics-btn">Metrics</button>
+          </div>
+          <div class="section-body">
+            <label style="font-size: 11px; color: var(--muted);">Resource Mode (8 GB RAM Policy)</label>
             <select id="resource-mode-select">
-              <option value="low-memory">Low-Memory Mode (Recommended for 8 GB)</option>
+              <option value="low-memory">Low-Memory Mode (8 GB Recommended)</option>
               <option value="balanced">Balanced Mode</option>
               <option value="performance">Performance Mode</option>
             </select>
-            <pre class="raw-output" id="metrics-output" style="border: 1px solid #1e293b; border-radius: 6px; min-height: 120px;">Click "Metrics" to inspect RAM, CPU, and tab lifecycle stats.</pre>
+            <pre class="raw-output" id="metrics-output" style="border: 1px solid var(--border); border-radius: 6px;">Click "Metrics" to inspect RAM, CPU, and tab lifecycle.</pre>
           </div>
         </section>
       </aside>
+    </div>
+
+    <!-- MODAL DRAWER FOR BOOKMARKS / STARRED / HISTORY / EXTENSIONS / SETTINGS -->
+    <div id="modal-backdrop">
+      <div id="modal-card">
+        <div id="modal-header">
+          <span id="modal-title">Panel</span>
+          <button id="modal-close-btn">Close</button>
+        </div>
+        <div id="modal-body"></div>
+      </div>
     </div>
 
     <script>
@@ -207,12 +335,20 @@
       const newTabBtn = document.getElementById('new-tab-btn');
       const urlInput = document.getElementById('url-input');
       const viewport = document.getElementById('viewport');
-      const output = document.getElementById('observation-output');
-      const badge = document.getElementById('status-badge');
-      const chatLog = document.getElementById('chat-log');
-      const planBox = document.getElementById('plan-box');
-      const agentInput = document.getElementById('agent-input');
+      const homeView = document.getElementById('home-view');
+      const homeOverlay = document.getElementById('home-overlay');
+      const sidebar = document.getElementById('sidebar');
+      const resizer = document.getElementById('sidebar-resizer');
+      const starBtn = document.getElementById('star-btn');
+      const webstoreBtn = document.getElementById('webstore-install-btn');
+      const modalBackdrop = document.getElementById('modal-backdrop');
+      const modalTitle = document.getElementById('modal-title');
+      const modalBody = document.getElementById('modal-body');
+
       let state = { activeTabId: null, visible: true, tabs: [] };
+      let sidebarOpen = false;
+      let homeSettings = null;
+      let webstoreExtensionId = null;
 
       function syncBounds() {
         if (!api) return;
@@ -221,7 +357,27 @@
       }
       new ResizeObserver(syncBounds).observe(viewport);
 
-      // Sidebar tab switching
+      function toggleSidebar(forceState) {
+        sidebarOpen = typeof forceState === 'boolean' ? forceState : !sidebarOpen;
+        sidebar.classList.toggle('open', sidebarOpen);
+        resizer.classList.toggle('open', sidebarOpen);
+        setTimeout(syncBounds, 20);
+      }
+      document.getElementById('agent-toggle-btn').onclick = () => toggleSidebar();
+      api?.onToggleAgentSidebar(() => toggleSidebar());
+
+      // Resizable sidebar
+      let draggingSidebar = false;
+      resizer.onmousedown = () => { draggingSidebar = true; };
+      window.addEventListener('mousemove', (e) => {
+        if (!draggingSidebar) return;
+        const w = Math.min(680, Math.max(280, window.innerWidth - e.clientX));
+        sidebar.style.width = w + 'px';
+        syncBounds();
+      });
+      window.addEventListener('mouseup', () => { draggingSidebar = false; });
+
+      // Sidebar navigation
       document.querySelectorAll('.sidebar-tab').forEach((btn) => {
         btn.onclick = () => {
           document.querySelectorAll('.sidebar-tab').forEach((b) => b.classList.remove('active'));
@@ -231,6 +387,367 @@
         };
       });
 
+      // Modal helpers (hide WebContentsView while modal is open)
+      function openModal(title, renderFn) {
+        modalTitle.textContent = title;
+        modalBody.innerHTML = '';
+        modalBackdrop.classList.add('open');
+        api?.setVisible(false);
+        void renderFn(modalBody);
+      }
+      function closeModal() {
+        modalBackdrop.classList.remove('open');
+        api?.setVisible(true);
+        syncBounds();
+      }
+      document.getElementById('modal-close-btn').onclick = closeModal;
+
+      async function navigateActive(rawInput) {
+        if (!state.activeTabId) return;
+        const targetUrl = await api.resolveSearchOrUrl(rawInput);
+        await api.navigate(state.activeTabId, targetUrl);
+      }
+
+      // Render Home Page
+      async function refreshHome() {
+        homeSettings = await api.getHomeSettings();
+        if (!homeSettings) return;
+        document.body.classList.toggle('light', homeSettings.theme === 'light');
+        if (homeSettings.wallpaperDataUrl) {
+          homeView.style.backgroundImage = 'url("' + homeSettings.wallpaperDataUrl + '")';
+          homeView.style.backgroundSize = homeSettings.wallpaperFit === 'center' ? 'auto' : homeSettings.wallpaperFit;
+        } else {
+          homeView.style.backgroundImage = '';
+        }
+        homeOverlay.classList.toggle('no-dim', !homeSettings.darkOverlay);
+
+        const grid = document.getElementById('shortcuts-grid');
+        grid.innerHTML = '';
+        let dragId = null;
+
+        homeSettings.shortcuts.forEach((sc) => {
+          const tile = document.createElement('div');
+          tile.className = 'shortcut-tile';
+          tile.draggable = true;
+          tile.ondragstart = () => { dragId = sc.id; };
+          tile.ondragover = (e) => e.preventDefault();
+          tile.ondrop = async (e) => {
+            e.preventDefault();
+            if (!dragId || dragId === sc.id) return;
+            const ids = homeSettings.shortcuts.map((x) => x.id).filter((id) => id !== dragId);
+            const targetIdx = ids.indexOf(sc.id);
+            ids.splice(targetIdx, 0, dragId);
+            await api.reorderShortcuts(ids);
+            void refreshHome();
+          };
+          tile.onclick = () => void navigateActive(sc.url);
+
+          const icon = document.createElement('div');
+          icon.className = 'shortcut-icon';
+          if (sc.favicon) {
+            const img = document.createElement('img');
+            img.src = sc.favicon;
+            img.onerror = () => { icon.textContent = (sc.title[0] || 'W').toUpperCase(); };
+            icon.appendChild(img);
+          } else {
+            icon.textContent = (sc.title[0] || 'W').toUpperCase();
+          }
+
+          const title = document.createElement('div');
+          title.className = 'shortcut-title';
+          title.textContent = sc.title;
+
+          const acts = document.createElement('div');
+          acts.className = 'shortcut-actions';
+          const editBtn = document.createElement('button');
+          editBtn.textContent = '✎';
+          editBtn.onclick = (e) => {
+            e.stopPropagation();
+            openModal('Edit Shortcut', (body) => {
+              const tIn = document.createElement('input'); tIn.value = sc.title;
+              const uIn = document.createElement('input'); uIn.value = sc.url;
+              const save = document.createElement('button'); save.className = 'primary'; save.textContent = 'Save';
+              save.onclick = async () => { await api.updateShortcut(sc.id, { title: tIn.value, url: uIn.value }); closeModal(); void refreshHome(); };
+              body.appendChild(tIn); body.appendChild(uIn); body.appendChild(save);
+            });
+          };
+          const delBtn = document.createElement('button');
+          delBtn.textContent = '×';
+          delBtn.onclick = async (e) => { e.stopPropagation(); await api.deleteShortcut(sc.id); void refreshHome(); };
+          acts.appendChild(editBtn); acts.appendChild(delBtn);
+
+          tile.appendChild(acts);
+          tile.appendChild(icon);
+          tile.appendChild(title);
+          grid.appendChild(tile);
+        });
+
+        const addTile = document.createElement('div');
+        addTile.className = 'shortcut-tile';
+        addTile.innerHTML = '<div class="shortcut-icon">+</div><div class="shortcut-title">Add site</div>';
+        addTile.onclick = () => openModal('Add Shortcut', (body) => {
+          const tIn = document.createElement('input'); tIn.placeholder = 'Title (e.g. OpenAI)';
+          const uIn = document.createElement('input'); uIn.placeholder = 'URL (e.g. https://openai.com)';
+          const save = document.createElement('button'); save.className = 'primary'; save.textContent = 'Add';
+          save.onclick = async () => {
+            if (!uIn.value.trim()) return;
+            await api.addShortcut({ title: tIn.value || uIn.value, url: uIn.value });
+            closeModal();
+            void refreshHome();
+          };
+          body.appendChild(tIn); body.appendChild(uIn); body.appendChild(save);
+        });
+        grid.appendChild(addTile);
+      }
+
+      // Modals: Bookmarks / Starred / History / Extensions / Settings
+      async function showBookmarksModal(onlyStarred = false) {
+        openModal(onlyStarred ? 'Starred Pages' : 'Bookmarks Manager', async (body) => {
+          const snap = await api.getBookmarksSnapshot();
+          const searchIn = document.createElement('input');
+          searchIn.placeholder = 'Search bookmarks...';
+          const listWrap = document.createElement('div');
+          listWrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+
+          const active = state.tabs.find((t) => t.id === state.activeTabId);
+          if (active && !active.isHome) {
+            const addCur = document.createElement('button');
+            addCur.className = 'primary';
+            addCur.textContent = '+ Bookmark Current Page (' + (active.title || active.url).slice(0, 30) + ')';
+            addCur.onclick = async () => {
+              await api.addBookmark({ title: active.title, url: active.url, starred: onlyStarred, favicon: active.favicon });
+              closeModal();
+              void showBookmarksModal(onlyStarred);
+            };
+            body.appendChild(addCur);
+          }
+
+          const renderList = (items) => {
+            listWrap.innerHTML = '';
+            const filtered = onlyStarred ? items.filter((b) => b.starred) : items;
+            if (filtered.length === 0) {
+              listWrap.textContent = 'No items saved yet.';
+              return;
+            }
+            filtered.forEach((b) => {
+              const row = document.createElement('div');
+              row.className = 'list-row';
+              const info = document.createElement('div');
+              info.innerHTML = '<strong>' + (b.starred ? '★ ' : '') + b.title + '</strong><div style="color:var(--muted)">' + b.url + '</div>';
+              const acts = document.createElement('div');
+              acts.style.cssText = 'display:flex;gap:4px;';
+              const openBtn = document.createElement('button'); openBtn.textContent = 'Open';
+              openBtn.onclick = () => { closeModal(); void api.navigate(state.activeTabId, b.url); };
+              const newTabBtn2 = document.createElement('button'); newTabBtn2.textContent = 'New Tab';
+              newTabBtn2.onclick = () => { closeModal(); void api.createTab(b.url); };
+              const delBtn = document.createElement('button'); delBtn.className = 'danger'; delBtn.textContent = 'Remove';
+              delBtn.onclick = async () => { await api.removeBookmark(b.id); closeModal(); void showBookmarksModal(onlyStarred); };
+              acts.appendChild(openBtn); acts.appendChild(newTabBtn2); acts.appendChild(delBtn);
+              row.appendChild(info); row.appendChild(acts);
+              listWrap.appendChild(row);
+            });
+          };
+
+          searchIn.oninput = async () => renderList(await api.searchBookmarks(searchIn.value));
+          body.appendChild(searchIn);
+          body.appendChild(listWrap);
+          renderList(snap.bookmarks);
+        });
+      }
+
+      async function showHistoryModal() {
+        openModal('Browsing History', async (body) => {
+          const items = await api.listHistory('');
+          const clearBtn = document.createElement('button'); clearBtn.className = 'danger'; clearBtn.textContent = 'Clear History';
+          clearBtn.onclick = async () => { await api.clearHistory(); closeModal(); };
+          body.appendChild(clearBtn);
+          if (items.length === 0) {
+            const p = document.createElement('div'); p.textContent = 'No browsing history recorded yet.'; body.appendChild(p);
+            return;
+          }
+          items.slice(0, 50).forEach((h) => {
+            const row = document.createElement('div'); row.className = 'list-row';
+            row.innerHTML = '<div><strong>' + h.title + '</strong><div style="color:var(--muted)">' + h.url + '</div></div>';
+            const openBtn = document.createElement('button'); openBtn.textContent = 'Open';
+            openBtn.onclick = () => { closeModal(); void api.navigate(state.activeTabId, h.url); };
+            row.appendChild(openBtn);
+            body.appendChild(row);
+          });
+        });
+      }
+
+      async function showExtensionsModal() {
+        openModal('Chrome Extensions Manager', async (body) => {
+          const topActs = document.createElement('div');
+          topActs.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+          const instUnpacked = document.createElement('button');
+          instUnpacked.className = 'primary';
+          instUnpacked.textContent = '+ Load Unpacked Extension';
+          instUnpacked.onclick = async () => {
+            const req = await api.pickAndRequestExtension('unpacked');
+            if (!req?.ok) return;
+            const ok = confirm('Install "' + req.manifestName + '"?\nPermissions: ' + (req.permissions.join(', ') || 'None') + (req.warnings.length ? '\nWarnings: ' + req.warnings.join('; ') : ''));
+            if (!ok) { await api.decideApproval(req.approvalId, 'rejected'); return; }
+            await api.decideApproval(req.approvalId, 'approved');
+            await api.installExtension(req.sourcePath, 'unpacked', req.approvalId);
+            closeModal(); void showExtensionsModal();
+          };
+          const instPkg = document.createElement('button');
+          instPkg.textContent = '+ Install Package (.zip / .crx)';
+          instPkg.onclick = async () => {
+            const req = await api.pickAndRequestExtension('package');
+            if (!req?.ok) return;
+            const ok = confirm('Install "' + req.manifestName + '"?\nPermissions: ' + (req.permissions.join(', ') || 'None'));
+            if (!ok) { await api.decideApproval(req.approvalId, 'rejected'); return; }
+            await api.decideApproval(req.approvalId, 'approved');
+            await api.installExtension(req.sourcePath, 'package', req.approvalId);
+            closeModal(); void showExtensionsModal();
+          };
+          topActs.appendChild(instUnpacked); topActs.appendChild(instPkg);
+          body.appendChild(topActs);
+
+          const exts = await api.listExtensions();
+          if (exts.length === 0) {
+            const empty = document.createElement('div'); empty.style.color = 'var(--muted)';
+            empty.textContent = 'No extensions installed yet.';
+            body.appendChild(empty);
+          } else {
+            exts.forEach((ext) => {
+              const row = document.createElement('div'); row.className = 'list-row';
+              const info = document.createElement('div');
+              info.innerHTML = '<strong>' + ext.name + ' v' + ext.version + '</strong> <span class="badge">' + (ext.enabled ? 'enabled' : 'disabled') + '</span><div style="color:var(--muted)">Perms: ' + (ext.permissions.join(', ') || 'none') + '</div>';
+              const acts = document.createElement('div'); acts.style.cssText = 'display:flex;gap:4px;';
+              const tog = document.createElement('button'); tog.textContent = ext.enabled ? 'Disable' : 'Enable';
+              tog.onclick = async () => { await api.setExtensionEnabled(ext.id, !ext.enabled); closeModal(); void showExtensionsModal(); };
+              const rel = document.createElement('button'); rel.textContent = 'Reload';
+              rel.onclick = async () => { await api.reloadExtension(ext.id); closeModal(); void showExtensionsModal(); };
+              const rem = document.createElement('button'); rem.className = 'danger'; rem.textContent = 'Remove';
+              rem.onclick = async () => { await api.removeExtension(ext.id); closeModal(); void showExtensionsModal(); };
+              acts.appendChild(tog); acts.appendChild(rel); acts.appendChild(rem);
+              row.appendChild(info); row.appendChild(acts);
+              body.appendChild(row);
+            });
+          }
+
+          const compat = await api.getExtensionCompatMatrix();
+          const h = document.createElement('strong'); h.textContent = 'Electron 45.8.2 Chrome API Compatibility';
+          body.appendChild(h);
+          compat.forEach((c) => {
+            const row = document.createElement('div'); row.className = 'list-row';
+            row.innerHTML = '<span>' + c.api + '</span><span class="badge">' + c.status + '</span>';
+            body.appendChild(row);
+          });
+        });
+      }
+
+      async function showSettingsModal() {
+        openModal('Browser & Home Settings', async (body) => {
+          const hs = await api.getHomeSettings();
+          const engSel = document.createElement('select');
+          [['google', 'Google (Default)'], ['duckduckgo', 'DuckDuckGo'], ['bing', 'Bing'], ['brave', 'Brave Search']].forEach(([v, l]) => {
+            const o = document.createElement('option'); o.value = v; o.textContent = l; engSel.appendChild(o);
+          });
+          engSel.value = hs.searchEngine;
+          engSel.onchange = async () => { await api.updateHomeSettings({ searchEngine: engSel.value }); void refreshHome(); };
+
+          const fitSel = document.createElement('select');
+          ['cover', 'center', 'contain'].forEach((v) => {
+            const o = document.createElement('option'); o.value = v; o.textContent = 'Wallpaper Fit: ' + v; fitSel.appendChild(o);
+          });
+          fitSel.value = hs.wallpaperFit;
+          fitSel.onchange = async () => { await api.updateHomeSettings({ wallpaperFit: fitSel.value }); void refreshHome(); };
+
+          const themeSel = document.createElement('select');
+          [['dark', 'Dark Theme'], ['light', 'Light Theme']].forEach(([v, l]) => {
+            const o = document.createElement('option'); o.value = v; o.textContent = l; themeSel.appendChild(o);
+          });
+          themeSel.value = hs.theme;
+          themeSel.onchange = async () => { await api.updateHomeSettings({ theme: themeSel.value }); void refreshHome(); };
+
+          const dimChk = document.createElement('input'); dimChk.type = 'checkbox'; dimChk.checked = hs.darkOverlay;
+          dimChk.onchange = async () => { await api.updateHomeSettings({ darkOverlay: dimChk.checked }); void refreshHome(); };
+          const dimLbl = document.createElement('label'); dimLbl.appendChild(dimChk); dimLbl.append(' Dark overlay on wallpaper');
+
+          body.append('Search Engine:', engSel, 'Wallpaper Positioning:', fitSel, 'Theme:', themeSel, dimLbl);
+        });
+      }
+
+      // Wire top & home buttons
+      document.getElementById('home-btn').onclick = () => state.activeTabId && api.navigate(state.activeTabId, 'glassflow://home');
+      document.getElementById('bookmarks-btn').onclick = () => void showBookmarksModal(false);
+      document.getElementById('extensions-btn').onclick = () => void showExtensionsModal();
+      document.getElementById('settings-btn').onclick = () => void showSettingsModal();
+      document.getElementById('home-starred-btn').onclick = () => void showBookmarksModal(true);
+      document.getElementById('home-bookmarks-btn').onclick = () => void showBookmarksModal(false);
+      document.getElementById('home-history-btn').onclick = () => void showHistoryModal();
+      document.getElementById('home-extensions-btn').onclick = () => void showExtensionsModal();
+      document.getElementById('home-settings-btn').onclick = () => void showSettingsModal();
+      document.getElementById('home-wallpaper-btn').onclick = async () => { await api.pickWallpaper(); void refreshHome(); };
+      document.getElementById('home-wallpaper-clear-btn').onclick = async () => { await api.updateHomeSettings({ wallpaperDataUrl: null }); void refreshHome(); };
+
+      const homeSearchInput = document.getElementById('home-search-input');
+      document.getElementById('home-search-go').onclick = () => void navigateActive(homeSearchInput.value);
+      document.getElementById('home-search-clear').onclick = () => { homeSearchInput.value = ''; homeSearchInput.focus(); };
+      homeSearchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') void navigateActive(homeSearchInput.value); });
+
+      starBtn.onclick = async () => {
+        const active = state.tabs.find((t) => t.id === state.activeTabId);
+        if (!active || active.isHome) return;
+        const item = await api.toggleStar(active.url, active.title, active.favicon);
+        starBtn.classList.toggle('starred', Boolean(item?.starred));
+        starBtn.textContent = item?.starred ? '★' : '☆';
+      };
+
+      // Tabs & Navigation State
+      function renderTabs() {
+        tabBar.querySelectorAll('.tab').forEach((el) => el.remove());
+        for (const t of state.tabs) {
+          const el = document.createElement('div');
+          el.className = 'tab' + (t.id === state.activeTabId ? ' active' : '');
+          const label = document.createElement('span');
+          label.textContent = (t.suspended ? '[ZZZ] ' : '') + (t.title || t.url);
+          const close = document.createElement('button');
+          close.textContent = '×';
+          close.style.cssText = 'padding:0 5px;border:none;background:transparent;';
+          close.onclick = (e) => { e.stopPropagation(); api.closeTab(t.id); };
+          el.onclick = () => api.switchTab(t.id);
+          el.appendChild(label);
+          el.appendChild(close);
+          tabBar.insertBefore(el, newTabBtn);
+        }
+
+        const active = state.tabs.find((t) => t.id === state.activeTabId);
+        if (active) {
+          urlInput.value = active.isHome ? '' : active.url;
+          homeView.style.display = active.isHome ? 'flex' : 'none';
+          if (!active.isHome) {
+            void api.detectChromeWebStore(active.url).then((ws) => {
+              webstoreExtensionId = ws?.isWebStore ? ws.extensionId : null;
+              webstoreBtn.style.display = webstoreExtensionId ? 'inline-block' : 'none';
+            });
+          } else {
+            webstoreBtn.style.display = 'none';
+          }
+        }
+      }
+
+      webstoreBtn.onclick = () => {
+        openModal('Chrome Web Store Extension Detected', (body) => {
+          const p = document.createElement('div');
+          p.textContent = 'Detected Chrome Web Store extension ID: ' + webstoreExtensionId + '. Electron cannot auto-download signed CRX payloads directly from the store; install a local unpacked folder or .zip/.crx package safely below.';
+          const btn = document.createElement('button'); btn.className = 'primary'; btn.textContent = 'Open Extensions Installer';
+          btn.onclick = () => { closeModal(); void showExtensionsModal(); };
+          body.appendChild(p); body.appendChild(btn);
+        });
+      };
+
+      // Existing Agent, Observation, Skills, AI Models wiring
+      const chatLog = document.getElementById('chat-log');
+      const planBox = document.getElementById('plan-box');
+      const agentInput = document.getElementById('agent-input');
+      const output = document.getElementById('observation-output');
+      const badge = document.getElementById('status-badge');
+
       function appendChat(role, text) {
         const div = document.createElement('div');
         div.className = 'msg ' + role;
@@ -239,55 +756,10 @@
         chatLog.scrollTop = chatLog.scrollHeight;
       }
 
-      function renderPlan(plan, results = [], pausedApprovalId = null) {
-        if (!plan || !plan.steps || plan.steps.length === 0) {
-          planBox.style.display = 'none';
-          return;
-        }
-        planBox.style.display = 'block';
-        planBox.innerHTML = '<strong>Action Plan (' + plan.steps.length + ' steps)</strong>';
-        plan.steps.forEach((step) => {
-          const r = results.find((x) => x.stepId === step.id);
-          const row = document.createElement('div');
-          row.className = 'plan-step';
-          const left = document.createElement('span');
-          left.textContent = step.order + '. ' + step.description;
-          const right = document.createElement('span');
-          right.className = 'badge';
-          right.textContent = r ? r.status : 'planned';
-          row.appendChild(left);
-          row.appendChild(right);
-          planBox.appendChild(row);
-        });
-        if (pausedApprovalId) {
-          const row = document.createElement('div');
-          row.style.marginTop = '6px';
-          row.style.display = 'flex';
-          row.style.gap = '6px';
-          const approveBtn = document.createElement('button');
-          approveBtn.className = 'primary';
-          approveBtn.textContent = 'Approve Step';
-          approveBtn.onclick = async () => {
-            await api.decideApproval(pausedApprovalId, 'approved');
-            appendChat('agent', 'Approval granted. Re-run or continue the task.');
-            planBox.style.display = 'none';
-          };
-          const rejectBtn = document.createElement('button');
-          rejectBtn.className = 'danger';
-          rejectBtn.textContent = 'Reject';
-          rejectBtn.onclick = async () => {
-            await api.decideApproval(pausedApprovalId, 'rejected');
-            appendChat('agent', 'Action rejected by user.');
-            planBox.style.display = 'none';
-          };
-          row.appendChild(approveBtn);
-          row.appendChild(rejectBtn);
-          planBox.appendChild(row);
-        }
-      }
-
       async function refreshActiveContext() {
         if (!api || !state.activeTabId) return;
+        const active = state.tabs.find((t) => t.id === state.activeTabId);
+        if (!active || active.isHome) return;
         const res = await api.getActiveAgentContext();
         if (!res?.ok || !res.context) return;
         const c = res.context;
@@ -302,31 +774,12 @@
         incEl.className = 'badge ' + (c.isIncomplete ? 'warn' : 'ok');
       }
 
-      function renderTabs() {
-        tabBar.querySelectorAll('.tab').forEach((el) => el.remove());
-        for (const t of state.tabs) {
-          const el = document.createElement('div');
-          el.className = 'tab' + (t.id === state.activeTabId ? ' active' : '');
-          const label = document.createElement('span');
-          label.textContent = (t.suspended ? '[ZZZ] ' : '') + (t.title || t.url);
-          const close = document.createElement('button');
-          close.textContent = 'x';
-          close.onclick = (e) => { e.stopPropagation(); api.closeTab(t.id); };
-          el.onclick = () => api.switchTab(t.id);
-          el.appendChild(label);
-          el.appendChild(close);
-          tabBar.insertBefore(el, newTabBtn);
-        }
-        const active = state.tabs.find((t) => t.id === state.activeTabId);
-        if (active) urlInput.value = active.url;
-      }
-
       if (api) {
         api.onStateChange((next) => {
           state = next;
           renderTabs();
           const active = state.tabs.find((t) => t.id === state.activeTabId);
-          if (active && !active.isLoading && !active.suspended) {
+          if (active && !active.isHome && !active.isLoading && !active.suspended && sidebarOpen) {
             void refreshActiveContext();
           }
         });
@@ -334,18 +787,16 @@
         api.getState().then((s) => {
           state = s;
           renderTabs();
-          if (state.tabs.length === 0) api.createTab('https://example.com');
+          if (state.tabs.length === 0) api.createTab('glassflow://home');
           syncBounds();
+          void refreshHome();
         });
 
-        newTabBtn.onclick = () => api.createTab('https://example.com');
+        newTabBtn.onclick = () => api.createTab('glassflow://home');
         document.getElementById('back-btn').onclick = () => state.activeTabId && api.goBack(state.activeTabId);
         document.getElementById('fwd-btn').onclick = () => state.activeTabId && api.goForward(state.activeTabId);
         document.getElementById('reload-btn').onclick = () => state.activeTabId && api.reload(state.activeTabId);
-        document.getElementById('go-btn').onclick = () => state.activeTabId && api.navigate(state.activeTabId, urlInput.value);
-        urlInput.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' && state.activeTabId) api.navigate(state.activeTabId, urlInput.value);
-        });
+        urlInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') void navigateActive(urlInput.value); });
 
         document.getElementById('observe-btn').onclick = async () => {
           if (!state.activeTabId) return;
@@ -362,123 +813,60 @@
         };
 
         document.getElementById('refresh-ctx-btn').onclick = () => refreshActiveContext();
-
         async function askQuestion(q) {
           if (!state.activeTabId || !q.trim()) return;
           appendChat('user', q);
           const res = await api.askPage(state.activeTabId, q);
           appendChat('agent', res?.ok ? res.answer.answer : (res?.error || 'Failed to answer'));
-          void refreshActiveContext();
         }
-
-        document.getElementById('ask-btn').onclick = () => {
-          const q = agentInput.value;
-          agentInput.value = '';
-          void askQuestion(q);
-        };
-
-        document.querySelectorAll('.quick-actions button').forEach((btn) => {
-          btn.onclick = () => void askQuestion(btn.dataset.quick);
-        });
-
+        document.getElementById('ask-btn').onclick = () => { const q = agentInput.value; agentInput.value = ''; void askQuestion(q); };
+        document.querySelectorAll('.quick-actions button').forEach((btn) => { btn.onclick = () => void askQuestion(btn.dataset.quick); });
         document.getElementById('plan-run-btn').onclick = async () => {
           if (!state.activeTabId || !agentInput.value.trim()) return;
-          const cmd = agentInput.value;
-          agentInput.value = '';
-          appendChat('user', cmd);
+          const cmd = agentInput.value; agentInput.value = ''; appendChat('user', cmd);
           const planned = await api.planTask(state.activeTabId, cmd);
-          if (!planned?.ok || !planned.plan) {
-            appendChat('agent', planned?.error || 'Planning failed');
-            return;
+          if (!planned?.ok || !planned.plan || planned.plan.steps.length === 0) {
+            appendChat('agent', planned?.error || 'No actionable steps matched.'); return;
           }
-          if (planned.plan.steps.length === 0) {
-            appendChat('agent', 'No actionable steps matched on the active tab.');
-            return;
-          }
-          renderPlan(planned.plan);
           const runRes = await api.runTaskPlan(state.activeTabId, planned.plan);
-          const approvalStep = runRes?.results?.find((r) => r.status === 'awaiting_approval');
-          renderPlan(planned.plan, runRes?.results ?? [], approvalStep?.approvalId ?? null);
-          appendChat(
-            'agent',
-            runRes?.ok
-              ? 'Completed ' + runRes.results.length + ' step(s).'
-              : (runRes?.pausedForApproval ? 'Paused: user approval required for sensitive step.' : 'Stopped: ' + (runRes?.results?.slice(-1)[0]?.error || 'action failed')),
-          );
-          void refreshActiveContext();
+          appendChat('agent', runRes?.ok ? 'Completed ' + runRes.results.length + ' step(s).' : 'Stopped / Approval needed.');
         };
+        document.getElementById('agent-pause-btn').onclick = () => api.pauseAgent();
+        document.getElementById('agent-stop-btn').onclick = () => api.stopAgent();
 
-        document.getElementById('agent-pause-btn').onclick = async () => {
-          await api.pauseAgent();
-          appendChat('agent', 'Pause requested.');
-        };
-        document.getElementById('agent-stop-btn').onclick = async () => {
-          await api.stopAgent();
-          appendChat('agent', 'Stop requested.');
-        };
-
+        // Skills & AI Models
         const recBtn = document.getElementById('rec-btn');
         const recPauseBtn = document.getElementById('rec-pause-btn');
         const recConvertBtn = document.getElementById('rec-convert-btn');
         const recBadge = document.getElementById('rec-badge');
         const skillsOutput = document.getElementById('skills-output');
-        let recording = false;
-        let recPaused = false;
-        let lastRecordedWorkflow = null;
-
-        recBtn.onclick = async () => {
-          if (!recording) {
-            const wf = await api.startRecording('Recorded Workflow', true);
-            recording = true;
-            recPaused = false;
-            lastRecordedWorkflow = null;
-            recBtn.textContent = 'Stop Recording';
-            recBtn.className = 'danger';
-            recPauseBtn.disabled = false;
-            recPauseBtn.textContent = 'Pause';
-            recConvertBtn.disabled = true;
-            recBadge.textContent = 'recording';
-            recBadge.className = 'badge warn';
-            skillsOutput.textContent = JSON.stringify(wf, null, 2);
-          } else {
-            const wf = await api.stopRecording();
-            recording = false;
-            recPaused = false;
-            lastRecordedWorkflow = wf;
-            recBtn.textContent = 'Record';
-            recBtn.className = 'primary';
-            recPauseBtn.disabled = true;
-            recConvertBtn.disabled = !(wf && wf.steps && wf.steps.length > 0);
-            recBadge.textContent = 'stopped';
-            recBadge.className = 'badge ok';
-            skillsOutput.textContent = JSON.stringify(wf, null, 2);
-          }
-        };
-
-        recPauseBtn.onclick = async () => {
-          if (!recording) return;
-          if (!recPaused) {
-            const wf = await api.pauseRecording();
-            recPaused = true;
-            recPauseBtn.textContent = 'Resume';
-            recBadge.textContent = 'paused';
-            skillsOutput.textContent = JSON.stringify(wf, null, 2);
-          } else {
-            const wf = await api.resumeRecording();
-            recPaused = false;
-            recPauseBtn.textContent = 'Pause';
-            recBadge.textContent = 'recording';
-            skillsOutput.textContent = JSON.stringify(wf, null, 2);
-          }
-        };
-
-        let lastNormalizedDraft = null;
         const saveSkillBtn = document.getElementById('save-skill-btn');
         const saveVerBtn = document.getElementById('save-ver-btn');
         const runSkillBtn = document.getElementById('run-skill-btn');
         const savedSkillSelect = document.getElementById('saved-skill-select');
         const savedStepsEditor = document.getElementById('saved-steps-editor');
+        const skillsFilter = document.getElementById('skills-filter-select');
+        const skillsTable = document.getElementById('skills-table');
+        let recording = false, recPaused = false, lastRecordedWorkflow = null, lastNormalizedDraft = null;
 
+        recBtn.onclick = async () => {
+          if (!recording) {
+            const wf = await api.startRecording('Recorded Workflow', true);
+            recording = true; recPaused = false; recBtn.textContent = 'Stop'; recBtn.className = 'danger';
+            recPauseBtn.disabled = false; recConvertBtn.disabled = true; recBadge.textContent = 'recording';
+            skillsOutput.textContent = JSON.stringify(wf, null, 2);
+          } else {
+            const wf = await api.stopRecording();
+            recording = false; lastRecordedWorkflow = wf; recBtn.textContent = 'Record'; recBtn.className = 'primary';
+            recPauseBtn.disabled = true; recConvertBtn.disabled = !(wf && wf.steps?.length); recBadge.textContent = 'stopped';
+            skillsOutput.textContent = JSON.stringify(wf, null, 2);
+          }
+        };
+        recPauseBtn.onclick = async () => {
+          if (!recording) return;
+          if (!recPaused) { await api.pauseRecording(); recPaused = true; recPauseBtn.textContent = 'Resume'; recBadge.textContent = 'paused'; }
+          else { await api.resumeRecording(); recPaused = false; recPauseBtn.textContent = 'Pause'; recBadge.textContent = 'recording'; }
+        };
         recConvertBtn.onclick = async () => {
           if (!lastRecordedWorkflow) return;
           lastNormalizedDraft = await api.normalizeRecording(lastRecordedWorkflow);
@@ -486,210 +874,60 @@
           skillsOutput.textContent = JSON.stringify(lastNormalizedDraft, null, 2);
         };
 
-        async function refreshSavedSkills(selectedId) {
-          const skills = await api.listSavedSkills();
-          savedSkillSelect.innerHTML = '<option value="">Saved Workflow Skills (' + skills.length + ')</option>';
-          skills.forEach((sk) => {
-            const opt = document.createElement('option');
-            opt.value = sk.id;
-            opt.textContent = sk.name + ' (v' + sk.currentVersion + ')';
-            savedSkillSelect.appendChild(opt);
-          });
-          if (selectedId) savedSkillSelect.value = selectedId;
-          renderSavedStepsEditor(skills.find((s) => s.id === savedSkillSelect.value));
-        }
-
-        function renderSavedStepsEditor(skill) {
-          savedStepsEditor.innerHTML = '';
-          saveVerBtn.disabled = !skill;
-          runSkillBtn.disabled = !skill;
-          if (!skill) return;
-          skill.steps.forEach((step, idx) => {
-            const row = document.createElement('div');
-            row.style.cssText = 'display:flex;gap:4px;align-items:center;font-size:11px;border:1px solid #1e293b;padding:4px;border-radius:4px;';
-            const lbl = document.createElement('span');
-            lbl.style.flex = '1';
-            lbl.textContent = step.order + '. [' + step.action + '] ' + step.target + ' -> ' + step.expectedResult;
-            const toggleBtn = document.createElement('button');
-            toggleBtn.textContent = step.enabled ? 'On' : 'Off';
-            toggleBtn.onclick = async () => {
-              const next = skill.steps.map((s, i) => i === idx ? { ...s, enabled: !s.enabled } : s);
-              await api.updateSavedSkillSteps(skill.id, next);
-              void refreshSavedSkills(skill.id);
-            };
-            const delBtn = document.createElement('button');
-            delBtn.textContent = 'Del';
-            delBtn.onclick = async () => {
-              const next = skill.steps.filter((_, i) => i !== idx);
-              if (next.length > 0) {
-                await api.updateSavedSkillSteps(skill.id, next);
-                void refreshSavedSkills(skill.id);
-              }
-            };
-            row.appendChild(lbl);
-            row.appendChild(toggleBtn);
-            row.appendChild(delBtn);
-            savedStepsEditor.appendChild(row);
-          });
-        }
-
-        saveSkillBtn.onclick = async () => {
-          if (!lastNormalizedDraft) return;
-          const saved = await api.createSavedSkillFromDraft(lastNormalizedDraft);
-          saveSkillBtn.disabled = true;
-          skillsOutput.textContent = JSON.stringify(saved, null, 2);
-          void refreshSavedSkills(saved.id);
-        };
-        saveVerBtn.onclick = async () => {
-          if (!savedSkillSelect.value) return;
-          const updated = await api.saveSkillVersion(savedSkillSelect.value, 'Saved from Skills UI');
-          skillsOutput.textContent = JSON.stringify(updated, null, 2);
-          void refreshSavedSkills(savedSkillSelect.value);
-        };
-        runSkillBtn.onclick = async () => {
-          if (!state.activeTabId || !savedSkillSelect.value) return;
-          const res = await api.runSavedSkill(state.activeTabId, savedSkillSelect.value);
-          skillsOutput.textContent = JSON.stringify(res, null, 2);
-          void refreshSavedSkills(savedSkillSelect.value);
-        };
-        savedSkillSelect.onchange = () => void refreshSavedSkills(savedSkillSelect.value);
-        void refreshSavedSkills();
-
-        const skillsFilter = document.getElementById('skills-filter-select');
-        const skillsTable = document.getElementById('skills-table');
-
         async function renderSkillsLibrary() {
           const list = await api.listRuntimeSkills(skillsFilter.value);
           skillsTable.innerHTML = '';
-          if (!list || list.length === 0) {
-            skillsTable.textContent = 'No skills match filter.';
-            return;
-          }
-          list.forEach((item) => {
+          (list || []).forEach((item) => {
             const card = document.createElement('div');
-            card.style.cssText = 'border:1px solid #1e293b;border-radius:6px;padding:6px 8px;background:#0f172a;font-size:11px;display:flex;flex-direction:column;gap:4px;';
-            const top = document.createElement('div');
-            top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px;';
-            const title = document.createElement('strong');
-            title.textContent = item.definition.name;
-            const status = document.createElement('span');
-            status.className = 'badge ' + (item.status === 'error' ? 'warn' : (item.status === 'running' || item.status === 'idle' ? 'ok' : ''));
-            status.textContent = (item.preferences.enabled ? 'enabled' : 'disabled') + ' | ' + item.status + (item.definition.installed ? '' : ' (not installed)');
-            top.appendChild(title);
-            top.appendChild(status);
-
-            const meta = document.createElement('div');
-            meta.style.color = '#94a3b8';
-            meta.textContent = 'Last: ' + (item.lastUsedAt || 'never') + ' | Idle: ' + Math.round(item.preferences.idleTimeoutMs / 1000) + 's';
-
-            const actions = document.createElement('div');
-            actions.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
-            const toggleBtn = document.createElement('button');
-            toggleBtn.textContent = item.preferences.enabled ? 'Disable' : 'Enable';
-            toggleBtn.onclick = async () => {
-              await api.toggleRuntimeSkill(item.definition.id, !item.preferences.enabled);
-              void renderSkillsLibrary();
-            };
-            const startBtn = document.createElement('button');
-            startBtn.textContent = 'Start';
-            startBtn.disabled = !item.definition.installed || !item.preferences.enabled;
-            startBtn.onclick = async () => {
-              const res = await api.startRuntimeSkill(item.definition.id);
-              skillsOutput.textContent = JSON.stringify(res, null, 2);
-              void renderSkillsLibrary();
-            };
-            const stopBtn = document.createElement('button');
-            stopBtn.textContent = 'Stop';
-            stopBtn.onclick = async () => {
-              const res = await api.stopRuntimeSkill(item.definition.id);
-              skillsOutput.textContent = JSON.stringify(res, null, 2);
-              void renderSkillsLibrary();
-            };
-            const detailsBtn = document.createElement('button');
-            detailsBtn.textContent = 'Details';
-            detailsBtn.onclick = () => {
-              skillsOutput.textContent = JSON.stringify(item, null, 2);
-            };
-            actions.appendChild(toggleBtn);
-            actions.appendChild(startBtn);
-            actions.appendChild(stopBtn);
-            actions.appendChild(detailsBtn);
-
-            card.appendChild(top);
-            card.appendChild(meta);
-            card.appendChild(actions);
+            card.style.cssText = 'border:1px solid var(--border);border-radius:6px;padding:6px 8px;background:var(--bg);font-size:11px;display:flex;flex-direction:column;gap:4px;';
+            card.innerHTML = '<div style="display:flex;justify-content:space-between;"><strong>' + item.definition.name + '</strong><span class="badge">' + (item.preferences.enabled ? 'enabled' : 'disabled') + ' | ' + item.status + '</span></div>';
+            const acts = document.createElement('div'); acts.style.cssText = 'display:flex;gap:4px;';
+            const t = document.createElement('button'); t.textContent = item.preferences.enabled ? 'Disable' : 'Enable';
+            t.onclick = async () => { await api.toggleRuntimeSkill(item.definition.id, !item.preferences.enabled); void renderSkillsLibrary(); };
+            const s = document.createElement('button'); s.textContent = 'Start'; s.disabled = !item.definition.installed || !item.preferences.enabled;
+            s.onclick = async () => { skillsOutput.textContent = JSON.stringify(await api.startRuntimeSkill(item.definition.id), null, 2); void renderSkillsLibrary(); };
+            const p = document.createElement('button'); p.textContent = 'Stop';
+            p.onclick = async () => { skillsOutput.textContent = JSON.stringify(await api.stopRuntimeSkill(item.definition.id), null, 2); void renderSkillsLibrary(); };
+            acts.appendChild(t); acts.appendChild(s); acts.appendChild(p);
+            card.appendChild(acts);
             skillsTable.appendChild(card);
           });
         }
-
         skillsFilter.onchange = () => void renderSkillsLibrary();
         document.getElementById('skills-refresh-btn').onclick = () => void renderSkillsLibrary();
         void renderSkillsLibrary();
 
+        async function refreshSavedSkills(selectedId) {
+          const skills = await api.listSavedSkills();
+          savedSkillSelect.innerHTML = '<option value="">Saved Workflow Skills (' + skills.length + ')</option>';
+          skills.forEach((sk) => {
+            const opt = document.createElement('option'); opt.value = sk.id; opt.textContent = sk.name + ' (v' + sk.currentVersion + ')';
+            savedSkillSelect.appendChild(opt);
+          });
+          if (selectedId) savedSkillSelect.value = selectedId;
+          const cur = skills.find((s) => s.id === savedSkillSelect.value);
+          saveVerBtn.disabled = !cur; runSkillBtn.disabled = !cur;
+          savedStepsEditor.innerHTML = '';
+          (cur?.steps || []).forEach((step, idx) => {
+            const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:4px;font-size:11px;border:1px solid var(--border);padding:4px;border-radius:4px;';
+            row.innerHTML = '<span style="flex:1">' + step.order + '. [' + step.action + '] ' + step.target + '</span>';
+            const del = document.createElement('button'); del.textContent = 'Del';
+            del.onclick = async () => { const next = cur.steps.filter((_, i) => i !== idx); if (next.length) { await api.updateSavedSkillSteps(cur.id, next); void refreshSavedSkills(cur.id); } };
+            row.appendChild(del); savedStepsEditor.appendChild(row);
+          });
+        }
+        saveSkillBtn.onclick = async () => { if (!lastNormalizedDraft) return; const s = await api.createSavedSkillFromDraft(lastNormalizedDraft); saveSkillBtn.disabled = true; void refreshSavedSkills(s.id); };
+        saveVerBtn.onclick = async () => { if (savedSkillSelect.value) { await api.saveSkillVersion(savedSkillSelect.value, 'UI save'); void refreshSavedSkills(savedSkillSelect.value); } };
+        runSkillBtn.onclick = async () => { if (state.activeTabId && savedSkillSelect.value) skillsOutput.textContent = JSON.stringify(await api.runSavedSkill(state.activeTabId, savedSkillSelect.value), null, 2); };
+        savedSkillSelect.onchange = () => void refreshSavedSkills(savedSkillSelect.value);
+        void refreshSavedSkills();
+
         document.getElementById('refresh-metrics-btn').onclick = async () => {
-          const m = await api.getResourceMetrics();
-          document.getElementById('metrics-output').textContent = JSON.stringify(m, null, 2);
+          document.getElementById('metrics-output').textContent = JSON.stringify(await api.getResourceMetrics(), null, 2);
         };
         document.getElementById('resource-mode-select').onchange = async (e) => {
           await api.setResourceMode(e.target.value);
-          const m = await api.getResourceMetrics();
-          document.getElementById('metrics-output').textContent = JSON.stringify(m, null, 2);
-        };
-
-        const aiProviderSelect = document.getElementById('ai-provider-select');
-        const aiKeyInput = document.getElementById('ai-key-input');
-        const aiStatusMsg = document.getElementById('ai-status-msg');
-        const aiModelSelect = document.getElementById('ai-model-select');
-        const aiFreeOnly = document.getElementById('ai-free-only');
-
-        async function syncAISettings() {
-          const s = await api.getAISettings();
-          if (!s) return;
-          aiProviderSelect.value = s.activeProvider;
-          aiFreeOnly.checked = Boolean(s.onlyFreeModels);
-          aiStatusMsg.textContent = 'Active: ' + s.activeProvider + ' | Key stored: ' + (s.hasApiKey ? 'Yes (Vault)' : 'No');
-        }
-        void syncAISettings();
-
-        aiProviderSelect.onchange = async () => {
-          await api.updateAISettings({ activeProvider: aiProviderSelect.value });
-          await syncAISettings();
-        };
-        document.getElementById('ai-save-key-btn').onclick = async () => {
-          if (!aiKeyInput.value.trim()) return;
-          await api.setAIKey(aiProviderSelect.value, aiKeyInput.value);
-          aiKeyInput.value = '';
-          await syncAISettings();
-        };
-        document.getElementById('ai-remove-key-btn').onclick = async () => {
-          await api.removeAIKey(aiProviderSelect.value);
-          await syncAISettings();
-        };
-        document.getElementById('ai-test-btn').onclick = async () => {
-          aiStatusMsg.textContent = 'Testing connection...';
-          const res = await api.testAIConnection(aiProviderSelect.value);
-          aiStatusMsg.textContent = res.ok ? 'Connected (' + res.statusCode + ')' : ('Failed: ' + res.error);
-        };
-        document.getElementById('ai-refresh-models-btn').onclick = async () => {
-          aiStatusMsg.textContent = 'Refreshing models...';
-          const res = await api.refreshAIModels(aiProviderSelect.value, aiFreeOnly.checked);
-          aiModelSelect.innerHTML = '<option value="">Select model</option>';
-          if (res.ok) {
-            res.models.slice(0, 80).forEach((m) => {
-              const opt = document.createElement('option');
-              opt.value = m.id;
-              opt.textContent = '[' + m.pricingTier + '] ' + m.name;
-              aiModelSelect.appendChild(opt);
-            });
-            aiStatusMsg.textContent = 'Loaded ' + res.models.length + ' model(s).';
-          } else {
-            aiStatusMsg.textContent = 'Refresh failed: ' + res.error;
-          }
-        };
-        aiModelSelect.onchange = async () => {
-          if (aiModelSelect.value) {
-            await api.updateAISettings({ smallModel: aiModelSelect.value, largeModel: aiModelSelect.value });
-          }
+          document.getElementById('metrics-output').textContent = JSON.stringify(await api.getResourceMetrics(), null, 2);
         };
       }
     </script>

@@ -60,6 +60,33 @@ const ALLOWED_CHANNELS = new Set([
   'ai:test-connection',
   'ai:refresh-models',
   'ai:get-usage',
+  'home:get-settings',
+  'home:update-settings',
+  'home:pick-wallpaper',
+  'home:add-shortcut',
+  'home:update-shortcut',
+  'home:delete-shortcut',
+  'home:reorder-shortcuts',
+  'home:resolve-input',
+  'bookmarks:snapshot',
+  'bookmarks:add',
+  'bookmarks:update',
+  'bookmarks:remove',
+  'bookmarks:create-folder',
+  'bookmarks:toggle-star',
+  'bookmarks:search',
+  'bookmarks:export',
+  'bookmarks:import',
+  'history:list',
+  'history:clear',
+  'extensions:list',
+  'extensions:compat',
+  'extensions:detect-webstore',
+  'extensions:pick-and-request',
+  'extensions:install',
+  'extensions:set-enabled',
+  'extensions:reload',
+  'extensions:remove',
 ])
 
 function safeInvoke(channel: string, ...args: unknown[]) {
@@ -142,6 +169,39 @@ contextBridge.exposeInMainWorld('aiBrowser', {
   refreshAIModels: (providerId?: string, onlyFree?: boolean) =>
     safeInvoke('ai:refresh-models', providerId, onlyFree),
   getAIUsage: () => safeInvoke('ai:get-usage'),
+  getHomeSettings: () => safeInvoke('home:get-settings'),
+  updateHomeSettings: (patch: Record<string, unknown>) => safeInvoke('home:update-settings', patch),
+  pickWallpaper: () => safeInvoke('home:pick-wallpaper'),
+  addShortcut: (input: { title: string; url: string }) => safeInvoke('home:add-shortcut', input),
+  updateShortcut: (id: string, patch: { title?: string; url?: string }) =>
+    safeInvoke('home:update-shortcut', id, patch),
+  deleteShortcut: (id: string) => safeInvoke('home:delete-shortcut', id),
+  reorderShortcuts: (orderedIds: string[]) => safeInvoke('home:reorder-shortcuts', orderedIds),
+  resolveSearchOrUrl: (input: string) => safeInvoke('home:resolve-input', input),
+  getBookmarksSnapshot: () => safeInvoke('bookmarks:snapshot'),
+  addBookmark: (input: Record<string, unknown>) => safeInvoke('bookmarks:add', input),
+  updateBookmark: (id: string, patch: Record<string, unknown>) =>
+    safeInvoke('bookmarks:update', id, patch),
+  removeBookmark: (id: string) => safeInvoke('bookmarks:remove', id),
+  createBookmarkFolder: (name: string) => safeInvoke('bookmarks:create-folder', name),
+  toggleStar: (url: string, title?: string, favicon?: string) =>
+    safeInvoke('bookmarks:toggle-star', url, title, favicon),
+  searchBookmarks: (query: string) => safeInvoke('bookmarks:search', query),
+  exportBookmarks: () => safeInvoke('bookmarks:export'),
+  importBookmarks: (raw: string) => safeInvoke('bookmarks:import', raw),
+  listHistory: (query?: string) => safeInvoke('history:list', query),
+  clearHistory: () => safeInvoke('history:clear'),
+  listExtensions: () => safeInvoke('extensions:list'),
+  getExtensionCompatMatrix: () => safeInvoke('extensions:compat'),
+  detectChromeWebStore: (url: string) => safeInvoke('extensions:detect-webstore', url),
+  pickAndRequestExtension: (kind: 'unpacked' | 'package') =>
+    safeInvoke('extensions:pick-and-request', kind),
+  installExtension: (sourcePath: string, sourceKind: 'unpacked' | 'package', approvalId: string) =>
+    safeInvoke('extensions:install', sourcePath, sourceKind, approvalId),
+  setExtensionEnabled: (id: string, enabled: boolean) =>
+    safeInvoke('extensions:set-enabled', id, enabled),
+  reloadExtension: (id: string) => safeInvoke('extensions:reload', id),
+  removeExtension: (id: string) => safeInvoke('extensions:remove', id),
   onStateChange: (cb: (state: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: unknown) => cb(state)
     ipcRenderer.on('browser:state', listener)
@@ -151,5 +211,10 @@ contextBridge.exposeInMainWorld('aiBrowser', {
     const listener = (_event: Electron.IpcRendererEvent, downloads: unknown) => cb(downloads)
     ipcRenderer.on('browser:downloads', listener)
     return () => ipcRenderer.removeListener('browser:downloads', listener)
+  },
+  onToggleAgentSidebar: (cb: () => void) => {
+    const listener = () => cb()
+    ipcRenderer.on('ui:toggle-agent-sidebar', listener)
+    return () => ipcRenderer.removeListener('ui:toggle-agent-sidebar', listener)
   },
 })

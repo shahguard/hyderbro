@@ -8,6 +8,10 @@ export function validateNavigationUrl(
     return { ok: false, error: 'URL cannot be empty.' }
   }
 
+  if (trimmed.toLowerCase() === 'glassflow://home') {
+    return { ok: true, url: 'glassflow://home' }
+  }
+
   const lower = trimmed.toLowerCase()
   for (const dangerous of ['javascript:', 'data:', 'file:', 'vbscript:', 'chrome:', 'about:']) {
     if (lower.startsWith(dangerous)) {
