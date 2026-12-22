@@ -26,6 +26,7 @@ export interface TabSnapshot {
   lastError: string | null
   suspended: boolean
   isHome: boolean
+  isSettings?: boolean
 }
 
 export interface ViewportBounds {
@@ -203,6 +204,7 @@ export class BrowserSessionManager {
         this.visible &&
         id === this.activeTabId &&
         !tab.snapshot.isHome &&
+        !tab.snapshot.isSettings &&
         this.bounds.width > 0 &&
         this.bounds.height > 0
       tab.view.setVisible(shouldShow)
@@ -301,19 +303,22 @@ export class BrowserSessionManager {
     }
 
     const isHome = validated.url === 'glassflow://home'
+    const isSettings = validated.url === 'glassflow://settings'
+    const isInternal = isHome || isSettings
     const id = crypto.randomUUID()
     const snapshot: TabSnapshot = {
       id,
-      title: isHome ? 'New Tab' : 'Loading...',
+      title: isSettings ? 'Settings' : isHome ? 'New Tab' : 'Loading...',
       url: validated.url,
       favicon: null,
-      isLoading: !isHome,
+      isLoading: !isInternal,
       canGoBack: false,
       canGoForward: false,
       zoomFactor: 1,
       lastError: null,
       suspended: false,
       isHome,
+      isSettings,
     }
 
     const tab: ManagedTab = {
@@ -326,7 +331,7 @@ export class BrowserSessionManager {
       hasApprovedWorkflow: false,
     }
 
-    if (!isHome) {
+    if (!isInternal) {
       tab.view = this.createWebContentsViewForTab(tab, validated.url)
     }
     this.tabs.set(id, tab)
@@ -374,7 +379,7 @@ export class BrowserSessionManager {
   restoreTab(tabId: string): { ok: boolean } {
     const tab = this.tabs.get(tabId)
     if (!tab) return { ok: false }
-    if (tab.snapshot.isHome) {
+    if (tab.snapshot.isHome || tab.snapshot.isSettings) {
       tab.snapshot.suspended = false
       tab.snapshot.isLoading = false
       this.syncLayout()
@@ -428,9 +433,10 @@ export class BrowserSessionManager {
     tab.snapshot.url = validated.url
     this.observer.invalidateTab(tabId)
 
-    if (validated.url === 'glassflow://home') {
-      tab.snapshot.isHome = true
-      tab.snapshot.title = 'New Tab'
+    if (validated.url === 'glassflow://home' || validated.url === 'glassflow://settings') {
+      tab.snapshot.isHome = validated.url === 'glassflow://home'
+      tab.snapshot.isSettings = validated.url === 'glassflow://settings'
+      tab.snapshot.title = tab.snapshot.isSettings ? 'Settings' : 'New Tab'
       tab.snapshot.isLoading = false
       this.syncLayout()
       this.emitState()
@@ -438,6 +444,7 @@ export class BrowserSessionManager {
     }
 
     tab.snapshot.isHome = false
+    tab.snapshot.isSettings = false
     if (tab.snapshot.suspended || !tab.view) {
       this.restoreTab(tabId)
     } else {

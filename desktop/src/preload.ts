@@ -87,6 +87,12 @@ const ALLOWED_CHANNELS = new Set([
   'extensions:set-enabled',
   'extensions:reload',
   'extensions:remove',
+  'settings:get-all',
+  'settings:update',
+  'settings:search',
+  'settings:reset',
+  'settings:export',
+  'settings:import',
 ])
 
 function safeInvoke(channel: string, ...args: unknown[]) {
@@ -202,6 +208,12 @@ contextBridge.exposeInMainWorld('aiBrowser', {
     safeInvoke('extensions:set-enabled', id, enabled),
   reloadExtension: (id: string) => safeInvoke('extensions:reload', id),
   removeExtension: (id: string) => safeInvoke('extensions:remove', id),
+  getAllSettings: () => safeInvoke('settings:get-all'),
+  updateSettings: (patch: Record<string, unknown>) => safeInvoke('settings:update', patch),
+  searchSettings: (query: string) => safeInvoke('settings:search', query),
+  resetSettings: (category?: string) => safeInvoke('settings:reset', category),
+  exportSettings: () => safeInvoke('settings:export'),
+  importSettings: (raw: string) => safeInvoke('settings:import', raw),
   onStateChange: (cb: (state: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: unknown) => cb(state)
     ipcRenderer.on('browser:state', listener)

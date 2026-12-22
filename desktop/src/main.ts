@@ -16,6 +16,8 @@ import type { AIProviderId } from './ai/ai-types'
 import { AI_BROWSER_PARTITION, BrowserSessionManager } from './browser/session-manager/session-manager'
 import { detectChromeWebStoreUrl } from './extensions/extension-compat'
 import { ExtensionManager } from './extensions/extension-manager'
+import { registerSettingsIpc } from './settings/settings-ipc'
+import { SettingsService } from './settings/settings-service'
 import { ApprovalGate } from './security/approval-gate/approval-gate'
 import { AuditLogger } from './security/audit/audit-log'
 import { PermissionManager } from './security/permissions/permissions'
@@ -39,6 +41,7 @@ let homeStore: HomeSettingsStore | null = null
 let bookmarkManager: BookmarkManager | null = null
 let historyStore: HistoryStore | null = null
 let extensionManager: ExtensionManager | null = null
+let settingsService: SettingsService | null = null
 const auditLogger = new AuditLogger({
   filePath: path.join(app.getPath('userData'), 'logs', 'audit.jsonl'),
 })
@@ -89,6 +92,13 @@ function createWindow() {
   bookmarkManager = new BookmarkManager(path.join(app.getPath('userData'), 'bookmarks.json'))
   historyStore = new HistoryStore(path.join(app.getPath('userData'), 'history.json'))
   sessionManager = new BrowserSessionManager(mainWindow, historyStore)
+  settingsService = new SettingsService({
+    filePath: path.join(app.getPath('userData'), 'glassflow-settings.json'),
+    defaultDownloadsDir: app.getPath('downloads'),
+    homeStore,
+    resourceManager: sessionManager.resourceManager,
+    audit: auditLogger,
+  })
 
   const browserSes = session.fromPartition(AI_BROWSER_PARTITION)
   extensionManager = new ExtensionManager(
@@ -573,6 +583,9 @@ function registerIpc() {
     assertTrustedSender(e)
     return extensionManager?.removeExtension(id) ?? false
   })
+  if (settingsService) {
+    registerSettingsIpc(ipcMain, assertTrustedSender, settingsService)
+  }
 }
 
 app.whenReady().then(() => {

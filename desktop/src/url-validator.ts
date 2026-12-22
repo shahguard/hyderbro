@@ -8,8 +8,9 @@ export function validateNavigationUrl(
     return { ok: false, error: 'URL cannot be empty.' }
   }
 
-  if (trimmed.toLowerCase() === 'glassflow://home') {
-    return { ok: true, url: 'glassflow://home' }
+  const lowerTrimmed = trimmed.toLowerCase()
+  if (lowerTrimmed === 'glassflow://home' || lowerTrimmed === 'glassflow://settings') {
+    return { ok: true, url: lowerTrimmed }
   }
 
   const lower = trimmed.toLowerCase()

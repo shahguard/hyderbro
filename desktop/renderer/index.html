@@ -81,6 +81,55 @@
       .shortcut-actions { position: absolute; top: 4px; right: 4px; display: none; gap: 2px; }
       .shortcut-tile:hover .shortcut-actions { display: flex; }
       .shortcut-actions button { padding: 1px 5px; font-size: 10px; border-radius: 4px; }
+      /* GLASSFLOW://SETTINGS CENTER (Brave-inspired layout) */
+      #settings-view {
+        position: absolute; inset: 0; display: none; background: #17191c; color: #e6e8eb;
+      }
+      body.light #settings-view { background: #f3f4f6; color: #111827; }
+      .settings-nav {
+        width: 248px; border-right: 1px solid #2d3138; background: #141619;
+        display: flex; flex-direction: column; padding: 14px 10px; overflow-y: auto; gap: 2px;
+      }
+      body.light .settings-nav { background: #e5e7eb; border-right-color: #d1d5db; }
+      .settings-nav-title { font-size: 15px; font-weight: 700; padding: 4px 10px 12px; }
+      .settings-nav-item {
+        display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px;
+        border: none; background: transparent; color: #b4b9c2; text-align: left; font-size: 13px; cursor: pointer;
+      }
+      body.light .settings-nav-item { color: #374151; }
+      .settings-nav-item:hover { background: rgba(255,255,255,0.06); color: #fff; }
+      body.light .settings-nav-item:hover { background: rgba(0,0,0,0.05); color: #000; }
+      .settings-nav-item.active { background: #262a31; color: #fff; font-weight: 600; }
+      body.light .settings-nav-item.active { background: #fff; color: #111827; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+      .settings-main { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow-y: auto; padding: 20px 36px; }
+      .settings-search-bar {
+        max-width: 680px; width: 100%; margin: 0 auto 20px; position: relative;
+      }
+      .settings-search-bar input {
+        width: 100%; padding: 10px 16px; border-radius: 999px; background: #202327;
+        border: 1px solid #2d3138; color: inherit; font-size: 13px;
+      }
+      body.light .settings-search-bar input { background: #fff; border-color: #d1d5db; }
+      .settings-search-results {
+        position: absolute; top: 44px; left: 0; right: 0; background: #202327; border: 1px solid #2d3138;
+        border-radius: 10px; z-index: 20; max-height: 280px; overflow-y: auto; display: none; box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+      }
+      body.light .settings-search-results { background: #fff; border-color: #d1d5db; }
+      .settings-search-hit { padding: 10px 14px; border-bottom: 1px solid #2d3138; cursor: pointer; font-size: 12px; }
+      .settings-search-hit:hover { background: rgba(59,130,246,0.14); }
+      .settings-content-wrap { max-width: 680px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+      .settings-section-title { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+      .settings-card {
+        background: #202327; border: 1px solid #2d3138; border-radius: 10px; overflow: hidden;
+      }
+      body.light .settings-card { background: #fff; border-color: #e5e7eb; }
+      .settings-row {
+        display: flex; justify-content: space-between; align-items: center; gap: 16px;
+        padding: 13px 16px; border-bottom: 1px solid #2d3138; font-size: 13px;
+      }
+      body.light .settings-row { border-bottom-color: #e5e7eb; }
+      .settings-row:last-child { border-bottom: none; }
+      .settings-row-desc { font-size: 11px; color: #9aa0aa; margin-top: 2px; }
       /* COLLAPSIBLE RESIZABLE SIDEBAR */
       #sidebar-resizer { width: 5px; cursor: col-resize; background: var(--border); display: none; }
       #sidebar-resizer.open { display: block; }
@@ -166,6 +215,20 @@
               </div>
               <div class="shortcuts-grid" id="shortcuts-grid"></div>
             </div>
+          </div>
+        </div>
+
+        <!-- SETTINGS CENTER (shown when active tab is glassflow://settings) -->
+        <div id="settings-view">
+          <nav class="settings-nav" id="settings-nav">
+            <div class="settings-nav-title">Settings</div>
+          </nav>
+          <div class="settings-main">
+            <div class="settings-search-bar">
+              <input id="settings-search-input" type="text" placeholder="Search settings (e.g. wallpaper, Google, password, extension, memory, AI)..." />
+              <div class="settings-search-results" id="settings-search-results"></div>
+            </div>
+            <div class="settings-content-wrap" id="settings-content"></div>
           </div>
         </div>
       </div>
@@ -676,12 +739,12 @@
       document.getElementById('home-btn').onclick = () => state.activeTabId && api.navigate(state.activeTabId, 'glassflow://home');
       document.getElementById('bookmarks-btn').onclick = () => void showBookmarksModal(false);
       document.getElementById('extensions-btn').onclick = () => void showExtensionsModal();
-      document.getElementById('settings-btn').onclick = () => void showSettingsModal();
+      document.getElementById('settings-btn').onclick = () => state.activeTabId && api.navigate(state.activeTabId, 'glassflow://settings');
       document.getElementById('home-starred-btn').onclick = () => void showBookmarksModal(true);
       document.getElementById('home-bookmarks-btn').onclick = () => void showBookmarksModal(false);
       document.getElementById('home-history-btn').onclick = () => void showHistoryModal();
       document.getElementById('home-extensions-btn').onclick = () => void showExtensionsModal();
-      document.getElementById('home-settings-btn').onclick = () => void showSettingsModal();
+      document.getElementById('home-settings-btn').onclick = () => state.activeTabId && api.navigate(state.activeTabId, 'glassflow://settings');
       document.getElementById('home-wallpaper-btn').onclick = async () => { await api.pickWallpaper(); void refreshHome(); };
       document.getElementById('home-wallpaper-clear-btn').onclick = async () => { await api.updateHomeSettings({ wallpaperDataUrl: null }); void refreshHome(); };
 
@@ -720,7 +783,12 @@
         if (active) {
           urlInput.value = active.isHome ? '' : active.url;
           homeView.style.display = active.isHome ? 'flex' : 'none';
-          if (!active.isHome) {
+          const settingsViewEl = document.getElementById('settings-view');
+          settingsViewEl.style.display = active.isSettings ? 'flex' : 'none';
+          if (active.isSettings) {
+            void renderSettingsCenter();
+          }
+          if (!active.isHome && !active.isSettings) {
             void api.detectChromeWebStore(active.url).then((ws) => {
               webstoreExtensionId = ws?.isWebStore ? ws.extensionId : null;
               webstoreBtn.style.display = webstoreExtensionId ? 'inline-block' : 'none';
@@ -930,6 +998,103 @@
           document.getElementById('metrics-output').textContent = JSON.stringify(await api.getResourceMetrics(), null, 2);
         };
       }
+
+      // SETTINGS CENTER (Phase 1: Main Layout, 17-item Sidebar, Global Search)
+      let activeSettingsCategory = 'get-started';
+      const settingsNav = document.getElementById('settings-nav');
+      const settingsContent = document.getElementById('settings-content');
+      const settingsSearchInput = document.getElementById('settings-search-input');
+      const settingsSearchResults = document.getElementById('settings-search-results');
+
+      async function renderSettingsCenter(highlightTitle) {
+        if (!api) return;
+        const data = await api.getAllSettings();
+        if (!data) return;
+
+        // Render left sidebar categories
+        settingsNav.querySelectorAll('.settings-nav-item').forEach((n) => n.remove());
+        data.categories.forEach((cat) => {
+          const btn = document.createElement('button');
+          btn.className = 'settings-nav-item' + (cat.id === activeSettingsCategory ? ' active' : '');
+          btn.textContent = cat.icon + '  ' + cat.label;
+          btn.onclick = () => {
+            activeSettingsCategory = cat.id;
+            void renderSettingsCenter();
+          };
+          settingsNav.appendChild(btn);
+        });
+
+        // Render section heading + registry cards for active category
+        const catMeta = data.categories.find((c) => c.id === activeSettingsCategory);
+        settingsContent.innerHTML = '';
+        const h = document.createElement('div');
+        h.className = 'settings-section-title';
+        h.textContent = catMeta ? catMeta.label : activeSettingsCategory;
+        settingsContent.appendChild(h);
+
+        const card = document.createElement('div');
+        card.className = 'settings-card';
+        const items = data.registry.filter((r) => r.category === activeSettingsCategory);
+        items.forEach((item) => {
+          const row = document.createElement('div');
+          row.className = 'settings-row';
+          if (highlightTitle && item.title === highlightTitle) {
+            row.style.background = 'rgba(59,130,246,0.16)';
+          }
+          const left = document.createElement('div');
+          left.innerHTML = '<div>' + item.title + '</div><div class="settings-row-desc">' + item.description + '</div>';
+          const right = document.createElement('span');
+          right.className = 'badge';
+          right.textContent = 'Configured';
+          row.appendChild(left);
+          row.appendChild(right);
+          card.appendChild(row);
+        });
+
+        // Live persisted JSON preview for current section
+        const stateKeyMap = {
+          'get-started': 'getStarted', appearance: 'appearance', content: 'content',
+          shields: 'shields', privacy: 'privacy', web3: 'web3', 'glassflow-ai': 'glassflowAi',
+          'search-engine': 'searchEngine', autofill: 'autofill', languages: 'languages',
+          downloads: 'downloads', accessibility: 'accessibility', system: 'system',
+        };
+        const sk = stateKeyMap[activeSettingsCategory];
+        if (sk && data.state[sk]) {
+          const pre = document.createElement('pre');
+          pre.className = 'raw-output';
+          pre.style.borderTop = '1px solid #2d3138';
+          pre.textContent = JSON.stringify(data.state[sk], null, 2);
+          card.appendChild(pre);
+        }
+        settingsContent.appendChild(card);
+      }
+
+      settingsSearchInput?.addEventListener('input', async () => {
+        const q = settingsSearchInput.value.trim();
+        if (!q) {
+          settingsSearchResults.style.display = 'none';
+          return;
+        }
+        const hits = await api.searchSettings(q);
+        settingsSearchResults.innerHTML = '';
+        if (!hits || hits.length === 0) {
+          settingsSearchResults.innerHTML = '<div class="settings-search-hit">No matching settings found.</div>';
+        } else {
+          hits.forEach((hit) => {
+            const div = document.createElement('div');
+            div.className = 'settings-search-hit';
+            div.innerHTML = '<strong>' + hit.title + '</strong> <span class="badge">' + hit.categoryLabel + '</span><div class="settings-row-desc">' + hit.description + '</div>';
+            div.onclick = () => {
+              activeSettingsCategory = hit.category;
+              settingsSearchResults.style.display = 'none';
+              settingsSearchInput.value = '';
+              void renderSettingsCenter(hit.title);
+            };
+            settingsSearchResults.appendChild(div);
+          });
+        }
+        settingsSearchResults.style.display = 'block';
+      });
     </script>
   </body>
 </html>
