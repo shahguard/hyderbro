@@ -426,6 +426,9 @@
         resizer.classList.toggle('open', sidebarOpen);
         setTimeout(syncBounds, 20);
       }
+      window.toggleSidebar = toggleSidebar;
+      window.refreshHome = refreshHome;
+      window.showExtensionsModal = showExtensionsModal;
       document.getElementById('agent-toggle-btn').onclick = () => toggleSidebar();
       api?.onToggleAgentSidebar(() => toggleSidebar());
 
@@ -999,102 +1002,8 @@
         };
       }
 
-      // SETTINGS CENTER (Phase 1: Main Layout, 17-item Sidebar, Global Search)
-      let activeSettingsCategory = 'get-started';
-      const settingsNav = document.getElementById('settings-nav');
-      const settingsContent = document.getElementById('settings-content');
-      const settingsSearchInput = document.getElementById('settings-search-input');
-      const settingsSearchResults = document.getElementById('settings-search-results');
-
-      async function renderSettingsCenter(highlightTitle) {
-        if (!api) return;
-        const data = await api.getAllSettings();
-        if (!data) return;
-
-        // Render left sidebar categories
-        settingsNav.querySelectorAll('.settings-nav-item').forEach((n) => n.remove());
-        data.categories.forEach((cat) => {
-          const btn = document.createElement('button');
-          btn.className = 'settings-nav-item' + (cat.id === activeSettingsCategory ? ' active' : '');
-          btn.textContent = cat.icon + '  ' + cat.label;
-          btn.onclick = () => {
-            activeSettingsCategory = cat.id;
-            void renderSettingsCenter();
-          };
-          settingsNav.appendChild(btn);
-        });
-
-        // Render section heading + registry cards for active category
-        const catMeta = data.categories.find((c) => c.id === activeSettingsCategory);
-        settingsContent.innerHTML = '';
-        const h = document.createElement('div');
-        h.className = 'settings-section-title';
-        h.textContent = catMeta ? catMeta.label : activeSettingsCategory;
-        settingsContent.appendChild(h);
-
-        const card = document.createElement('div');
-        card.className = 'settings-card';
-        const items = data.registry.filter((r) => r.category === activeSettingsCategory);
-        items.forEach((item) => {
-          const row = document.createElement('div');
-          row.className = 'settings-row';
-          if (highlightTitle && item.title === highlightTitle) {
-            row.style.background = 'rgba(59,130,246,0.16)';
-          }
-          const left = document.createElement('div');
-          left.innerHTML = '<div>' + item.title + '</div><div class="settings-row-desc">' + item.description + '</div>';
-          const right = document.createElement('span');
-          right.className = 'badge';
-          right.textContent = 'Configured';
-          row.appendChild(left);
-          row.appendChild(right);
-          card.appendChild(row);
-        });
-
-        // Live persisted JSON preview for current section
-        const stateKeyMap = {
-          'get-started': 'getStarted', appearance: 'appearance', content: 'content',
-          shields: 'shields', privacy: 'privacy', web3: 'web3', 'glassflow-ai': 'glassflowAi',
-          'search-engine': 'searchEngine', autofill: 'autofill', languages: 'languages',
-          downloads: 'downloads', accessibility: 'accessibility', system: 'system',
-        };
-        const sk = stateKeyMap[activeSettingsCategory];
-        if (sk && data.state[sk]) {
-          const pre = document.createElement('pre');
-          pre.className = 'raw-output';
-          pre.style.borderTop = '1px solid #2d3138';
-          pre.textContent = JSON.stringify(data.state[sk], null, 2);
-          card.appendChild(pre);
-        }
-        settingsContent.appendChild(card);
-      }
-
-      settingsSearchInput?.addEventListener('input', async () => {
-        const q = settingsSearchInput.value.trim();
-        if (!q) {
-          settingsSearchResults.style.display = 'none';
-          return;
-        }
-        const hits = await api.searchSettings(q);
-        settingsSearchResults.innerHTML = '';
-        if (!hits || hits.length === 0) {
-          settingsSearchResults.innerHTML = '<div class="settings-search-hit">No matching settings found.</div>';
-        } else {
-          hits.forEach((hit) => {
-            const div = document.createElement('div');
-            div.className = 'settings-search-hit';
-            div.innerHTML = '<strong>' + hit.title + '</strong> <span class="badge">' + hit.categoryLabel + '</span><div class="settings-row-desc">' + hit.description + '</div>';
-            div.onclick = () => {
-              activeSettingsCategory = hit.category;
-              settingsSearchResults.style.display = 'none';
-              settingsSearchInput.value = '';
-              void renderSettingsCenter(hit.title);
-            };
-            settingsSearchResults.appendChild(div);
-          });
-        }
-        settingsSearchResults.style.display = 'block';
-      });
+      // SETTINGS CENTER loaded from ./settings-ui.js
     </script>
+    <script src="./settings-ui.js"></script>
   </body>
 </html>

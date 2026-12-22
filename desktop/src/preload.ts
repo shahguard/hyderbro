@@ -93,6 +93,22 @@ const ALLOWED_CHANNELS = new Set([
   'settings:reset',
   'settings:export',
   'settings:import',
+  'profiles:list',
+  'profiles:create',
+  'profiles:rename',
+  'profiles:switch',
+  'profiles:delete',
+  'system:default-browser-status',
+  'system:set-default-browser',
+  'shields:stats',
+  'privacy:clear-data',
+  'autofill:list-addresses',
+  'autofill:add-address',
+  'autofill:delete-address',
+  'autofill:list-passwords',
+  'autofill:save-password',
+  'autofill:delete-password',
+  'about:diagnostics',
 ])
 
 function safeInvoke(channel: string, ...args: unknown[]) {
@@ -214,6 +230,24 @@ contextBridge.exposeInMainWorld('aiBrowser', {
   resetSettings: (category?: string) => safeInvoke('settings:reset', category),
   exportSettings: () => safeInvoke('settings:export'),
   importSettings: (raw: string) => safeInvoke('settings:import', raw),
+  listProfiles: () => safeInvoke('profiles:list'),
+  createProfile: (name: string, icon?: string) => safeInvoke('profiles:create', name, icon),
+  renameProfile: (id: string, name: string, icon?: string) => safeInvoke('profiles:rename', id, name, icon),
+  switchProfile: (id: string) => safeInvoke('profiles:switch', id),
+  deleteProfile: (id: string) => safeInvoke('profiles:delete', id),
+  getDefaultBrowserStatus: () => safeInvoke('system:default-browser-status'),
+  setDefaultBrowser: () => safeInvoke('system:set-default-browser'),
+  getShieldsStats: () => safeInvoke('shields:stats'),
+  clearPrivacyData: (opts: { history?: boolean; cookies?: boolean; cache?: boolean; passwords?: boolean }) =>
+    safeInvoke('privacy:clear-data', opts),
+  listAddresses: () => safeInvoke('autofill:list-addresses'),
+  addAddress: (input: Record<string, string>) => safeInvoke('autofill:add-address', input),
+  deleteAddress: (id: string) => safeInvoke('autofill:delete-address', id),
+  listPasswords: (query?: string) => safeInvoke('autofill:list-passwords', query),
+  savePassword: (site: string, username: string, passwordPlaintext: string) =>
+    safeInvoke('autofill:save-password', site, username, passwordPlaintext),
+  deletePassword: (id: string) => safeInvoke('autofill:delete-password', id),
+  getDiagnostics: () => safeInvoke('about:diagnostics'),
   onStateChange: (cb: (state: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: unknown) => cb(state)
     ipcRenderer.on('browser:state', listener)

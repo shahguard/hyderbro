@@ -8,6 +8,7 @@ import type { BrowserActionRequest } from './browser/action-engine/action-engine
 import { BookmarkManager } from './browser/bookmarks/bookmark-manager'
 import { HistoryStore } from './browser/history/history-store'
 import { HomeSettingsStore, resolveSearchOrNavigateUrl, type HomeSettings } from './browser/home/home-store'
+import { NetworkObserver } from './browser/network/network-observer'
 import type { ObservationOptions } from './browser/observation/types'
 import type { ResourceMode } from './browser/resource-manager/resource-manager'
 import { AIService } from './ai/ai-service'
@@ -16,6 +17,8 @@ import type { AIProviderId } from './ai/ai-types'
 import { AI_BROWSER_PARTITION, BrowserSessionManager } from './browser/session-manager/session-manager'
 import { detectChromeWebStoreUrl } from './extensions/extension-compat'
 import { ExtensionManager } from './extensions/extension-manager'
+import { CredentialsStore } from './settings/credentials-store'
+import { ProfileManager } from './settings/profile-manager'
 import { registerSettingsIpc } from './settings/settings-ipc'
 import { SettingsService } from './settings/settings-service'
 import { ApprovalGate } from './security/approval-gate/approval-gate'
@@ -42,10 +45,14 @@ let bookmarkManager: BookmarkManager | null = null
 let historyStore: HistoryStore | null = null
 let extensionManager: ExtensionManager | null = null
 let settingsService: SettingsService | null = null
+let profileManager: ProfileManager | null = null
+const networkObserver = new NetworkObserver()
+let shieldsBlockedCount = 0
 const auditLogger = new AuditLogger({
   filePath: path.join(app.getPath('userData'), 'logs', 'audit.jsonl'),
 })
 const secretVault = new SecretVault()
+const credentialsStore = new CredentialsStore(secretVault)
 const aiService = new AIService(secretVault, auditLogger)
 const approvalGate = new ApprovalGate(auditLogger)
 const permissionManager = new PermissionManager()
@@ -91,6 +98,7 @@ function createWindow() {
   homeStore = new HomeSettingsStore(path.join(app.getPath('userData'), 'home-settings.json'))
   bookmarkManager = new BookmarkManager(path.join(app.getPath('userData'), 'bookmarks.json'))
   historyStore = new HistoryStore(path.join(app.getPath('userData'), 'history.json'))
+  profileManager = new ProfileManager(path.join(app.getPath('userData'), 'profiles.json'))
   sessionManager = new BrowserSessionManager(mainWindow, historyStore)
   settingsService = new SettingsService({
     filePath: path.join(app.getPath('userData'), 'glassflow-settings.json'),
@@ -101,6 +109,42 @@ function createWindow() {
   })
 
   const browserSes = session.fromPartition(AI_BROWSER_PARTITION)
+  browserSes.webRequest.onBeforeRequest((details, callback) => {
+    const s = settingsService?.getAll()
+    if (s?.shields.enabled && s.shields.blockTrackers && s.shields.level !== 'disabled') {
+      const host = (() => { try { return new URL(details.url).hostname } catch { return '' } })()
+      const isException = s.shields.exceptions.some((ex) => host === ex || host.endsWith('.' + ex))
+      if (!isException && networkObserver.isTrackerUrl(details.url)) {
+        shieldsBlockedCount++
+        callback({ cancel: true })
+        return
+      }
+    }
+    callback({ cancel: false })
+  })
+
+  browserSes.setPermissionRequestHandler((_wc, permission, callback) => {
+    const s = settingsService?.getAll()
+    if (!s) { callback(false); return }
+    const map: Record<string, string | undefined> = {
+      notifications: s.content.notifications,
+      geolocation: s.content.location,
+      media: s.content.camera === 'block' || s.content.microphone === 'block' ? 'block' : s.content.camera,
+      'clipboard-read': s.content.clipboard,
+      'clipboard-sanitized-write': s.content.clipboard,
+    }
+    const mode = map[permission] ?? 'ask'
+    if (mode === 'allow') { callback(true); return }
+    if (mode === 'block') { callback(false); return }
+    if (!mainWindow) { callback(false); return }
+    void dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      buttons: ['Allow', 'Block'],
+      defaultId: 1,
+      title: 'Site Permission Request',
+      message: `Allow website to access "${permission}"?`,
+    }).then((res) => callback(res.response === 0)).catch(() => callback(false))
+  })
   extensionManager = new ExtensionManager(
     path.join(app.getPath('userData'), 'extensions'),
     path.join(app.getPath('userData'), 'extensions-state.json'),
@@ -583,8 +627,25 @@ function registerIpc() {
     assertTrustedSender(e)
     return extensionManager?.removeExtension(id) ?? false
   })
-  if (settingsService) {
-    registerSettingsIpc(ipcMain, assertTrustedSender, settingsService)
+  if (settingsService && profileManager) {
+    registerSettingsIpc(ipcMain, assertTrustedSender, {
+      service: settingsService,
+      profiles: profileManager,
+      credentials: credentialsStore,
+      bookmarks: bookmarkManager,
+      history: historyStore,
+      getShieldsBlockedCount: () => shieldsBlockedCount,
+      clearBrowserStorage: async (opts) => {
+        const ses = session.fromPartition(AI_BROWSER_PARTITION)
+        if (opts.history) historyStore?.clear()
+        if (opts.cookies) await ses.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb'] })
+        if (opts.cache) await ses.clearCache()
+        if (opts.passwords) credentialsStore.clearAllPasswords()
+      },
+      checkDefaultBrowser: () => app.isDefaultProtocolClient('http'),
+      setDefaultBrowser: () => app.setAsDefaultProtocolClient('http'),
+      getAppVersion: () => app.getVersion(),
+    })
   }
 }
 
