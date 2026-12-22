@@ -7,6 +7,7 @@ import { BrowserActionEngine, type BrowserActionRequest } from '../action-engine
 import { CdpSessionManager } from '../cdp/cdp-session-manager'
 import type { HistoryStore } from '../history/history-store'
 import { PageObserver } from '../observation/page-observer'
+import type { ShieldsManager } from '../../shields/shields-manager'
 import type { ObservationOptions } from '../observation/types'
 import { ResourceManager, type ResourceMode, type TabLifecycleInfo } from '../resource-manager/resource-manager'
 import { captureViewportBinary, captureViewportSnapshot } from '../visual-reader/visual-reader'
@@ -130,10 +131,12 @@ export class BrowserSessionManager {
   private recorder: WorkflowRecorder | null = null
   private recordTimer: NodeJS.Timeout | null = null
   private historyStore: HistoryStore | null = null
+  private shieldsManager: ShieldsManager | null = null
 
-  constructor(win: BrowserWindow, historyStore?: HistoryStore) {
+  constructor(win: BrowserWindow, historyStore?: HistoryStore, shieldsManager?: ShieldsManager) {
     this.win = win
     this.historyStore = historyStore ?? null
+    this.shieldsManager = shieldsManager ?? null
     const defaultDir = app.getPath('downloads') || path.join(process.cwd(), 'downloads')
     this.downloadManager = new DownloadManager(defaultDir, (records) => {
       if (!this.win.isDestroyed()) {
@@ -256,6 +259,12 @@ export class BrowserSessionManager {
       tab.snapshot.canGoBack = wc.navigationHistory.canGoBack()
       tab.snapshot.canGoForward = wc.navigationHistory.canGoForward()
       this.historyStore?.recordVisit(tab.snapshot.url, tab.snapshot.title)
+      if (this.shieldsManager) {
+        const { css } = this.shieldsManager.getCosmeticCssForSite(tab.snapshot.url)
+        if (css) {
+          void wc.insertCSS(css).catch(() => {})
+        }
+      }
       if (this.recorder?.isRecording() && !this.recorder.isPaused() && tab.id === this.activeTabId) {
         this.recorder.recordStep({
           kind: 'navigate',

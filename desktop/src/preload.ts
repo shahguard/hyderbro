@@ -109,6 +109,20 @@ const ALLOWED_CHANNELS = new Set([
   'autofill:save-password',
   'autofill:delete-password',
   'about:diagnostics',
+  'shields:site-summary',
+  'shields:set-site-exception',
+  'shields:set-level',
+  'shields:set-global',
+  'shields:lists',
+  'shields:set-list-enabled',
+  'shields:update-list',
+  'shields:restore-lists',
+  'shields:custom-rules',
+  'shields:add-rule',
+  'shields:remove-rule',
+  'shields:inspector-list',
+  'shields:firewall-add',
+  'shields:firewall-remove',
 ])
 
 function safeInvoke(channel: string, ...args: unknown[]) {
@@ -248,6 +262,22 @@ contextBridge.exposeInMainWorld('aiBrowser', {
     safeInvoke('autofill:save-password', site, username, passwordPlaintext),
   deletePassword: (id: string) => safeInvoke('autofill:delete-password', id),
   getDiagnostics: () => safeInvoke('about:diagnostics'),
+  getShieldsSiteSummary: (siteUrl: string) => safeInvoke('shields:site-summary', siteUrl),
+  setShieldsSiteException: (host: string, allowed: boolean) =>
+    safeInvoke('shields:set-site-exception', host, allowed),
+  setShieldsLevel: (level: 'standard' | 'strict' | 'custom') => safeInvoke('shields:set-level', level),
+  setShieldsGlobal: (enabled: boolean) => safeInvoke('shields:set-global', enabled),
+  listShieldsFilterLists: () => safeInvoke('shields:lists'),
+  setShieldsListEnabled: (id: string, enabled: boolean) =>
+    safeInvoke('shields:set-list-enabled', id, enabled),
+  updateShieldsFilterList: (id: string) => safeInvoke('shields:update-list', id),
+  restoreShieldsDefaultLists: () => safeInvoke('shields:restore-lists'),
+  listShieldsCustomRules: () => safeInvoke('shields:custom-rules'),
+  addShieldsCustomRule: (raw: string) => safeInvoke('shields:add-rule', raw),
+  removeShieldsCustomRule: (id: string) => safeInvoke('shields:remove-rule', id),
+  listShieldsInspector: (siteHost?: string) => safeInvoke('shields:inspector-list', siteHost),
+  addShieldsFirewallRule: (input: Record<string, unknown>) => safeInvoke('shields:firewall-add', input),
+  removeShieldsFirewallRule: (id: string) => safeInvoke('shields:firewall-remove', id),
   onStateChange: (cb: (state: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: unknown) => cb(state)
     ipcRenderer.on('browser:state', listener)

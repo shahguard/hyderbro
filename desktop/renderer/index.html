@@ -181,6 +181,7 @@
       <button id="star-btn" class="icon-btn" title="Star / Bookmark this page">&#9734;</button>
       <input id="url-input" type="text" placeholder="Search Google or type a URL..." />
       <button id="webstore-install-btn" class="primary" style="display:none;">Install Extension</button>
+      <button id="shields-btn" class="icon-btn" title="GlassFlow Shields">&#x1F6E1; <span id="shields-badge" class="badge">0</span></button>
       <button id="bookmarks-btn" class="icon-btn" title="Bookmarks">&#x1F516;</button>
       <button id="extensions-btn" class="icon-btn" title="Extensions">&#x1F9E9;</button>
       <button id="agent-toggle-btn" title="Toggle AI Agent (Ctrl+Shift+A)">&#x2728; AI Agent</button>
@@ -706,6 +707,86 @@
         });
       }
 
+      async function showShieldsModal() {
+        const active = state.tabs.find((t) => t.id === state.activeTabId);
+        const siteUrl = active?.url || 'https://example.com';
+        openModal('GlassFlow Shields', async (body) => {
+          const sum = await api.getShieldsSiteSummary(siteUrl);
+          if (!sum) return;
+
+          const top = document.createElement('div');
+          top.className = 'list-row';
+          top.innerHTML = '<div><strong>' + sum.host + '</strong><div style="color:var(--muted)">' + (sum.siteProtected ? 'Protection ON' : 'Protection OFF (Allowed)') + '</div></div>';
+          const toggleBtn = document.createElement('button');
+          toggleBtn.className = sum.siteProtected ? 'primary' : '';
+          toggleBtn.textContent = sum.siteProtected ? 'Allow this website' : 'Enable Shields';
+          toggleBtn.onclick = async () => {
+            await api.setShieldsSiteException(sum.host, sum.siteProtected);
+            closeModal();
+            void showShieldsModal();
+          };
+          top.appendChild(toggleBtn);
+          body.appendChild(top);
+
+          const statsRow = document.createElement('div');
+          statsRow.className = 'list-row';
+          statsRow.innerHTML = '<div><strong>' + sum.stats.totalBlocked + '</strong> blocked requests</div><div>Ads: <strong>' + sum.stats.adsBlocked + '</strong> | Trackers: <strong>' + sum.stats.trackersBlocked + '</strong> | Cosmetic: <strong>' + sum.stats.cosmeticRulesApplied + '</strong></div>';
+          body.appendChild(statsRow);
+
+          const lvlRow = document.createElement('div');
+          lvlRow.className = 'list-row';
+          lvlRow.innerHTML = '<span>Protection level</span>';
+          const sel = document.createElement('select');
+          [['standard', 'Standard'], ['strict', 'Strict'], ['custom', 'Custom']].forEach(([v, l]) => {
+            const o = document.createElement('option'); o.value = v; o.textContent = l; sel.appendChild(o);
+          });
+          sel.value = sum.level;
+          sel.onchange = async () => { await api.setShieldsLevel(sel.value); closeModal(); void showShieldsModal(); };
+          lvlRow.appendChild(sel);
+          body.appendChild(lvlRow);
+
+          const acts = document.createElement('div');
+          acts.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+          const inspBtn = document.createElement('button');
+          inspBtn.textContent = 'Request Inspector';
+          inspBtn.onclick = () => { closeModal(); void showRequestInspectorModal(sum.host); };
+          const advBtn = document.createElement('button');
+          advBtn.className = 'primary';
+          advBtn.textContent = 'Open Shields Settings';
+          advBtn.onclick = () => {
+            closeModal();
+            if (state.activeTabId) void api.navigate(state.activeTabId, 'glassflow://settings');
+          };
+          acts.appendChild(inspBtn);
+          acts.appendChild(advBtn);
+          body.appendChild(acts);
+        });
+      }
+
+      async function showRequestInspectorModal(siteHost) {
+        openModal('Shields Request Inspector (' + siteHost + ')', async (body) => {
+          const entries = await api.listShieldsInspector(siteHost);
+          if (!entries || entries.length === 0) {
+            body.textContent = 'No network requests recorded for this site yet.';
+            return;
+          }
+          entries.slice(0, 40).forEach((e) => {
+            const row = document.createElement('div');
+            row.className = 'list-row';
+            row.innerHTML = '<div style="max-width:65%;overflow:hidden;text-overflow:ellipsis;"><strong>[' + e.decision.toUpperCase() + ']</strong> ' + e.requestDomain + ' (' + e.resourceType + ', ' + (e.isThirdParty ? '3P' : '1P') + ')<div style="color:var(--muted);font-size:10px;">' + (e.matchedRule || 'no rule') + '</div></div>';
+            const acts = document.createElement('div');
+            acts.style.cssText = 'display:flex;gap:4px;';
+            const blk = document.createElement('button'); blk.textContent = 'Block';
+            blk.onclick = async () => { await api.addShieldsFirewallRule({ originHost: siteHost, destinationHost: e.requestDomain, resourceType: '*', action: 'block', temporary: true }); closeModal(); void showRequestInspectorModal(siteHost); };
+            const alw = document.createElement('button'); alw.textContent = 'Allow';
+            alw.onclick = async () => { await api.addShieldsFirewallRule({ originHost: siteHost, destinationHost: e.requestDomain, resourceType: '*', action: 'allow', temporary: true }); closeModal(); void showRequestInspectorModal(siteHost); };
+            acts.appendChild(blk); acts.appendChild(alw);
+            row.appendChild(acts);
+            body.appendChild(row);
+          });
+        });
+      }
+
       async function showSettingsModal() {
         openModal('Browser & Home Settings', async (body) => {
           const hs = await api.getHomeSettings();
@@ -740,6 +821,7 @@
 
       // Wire top & home buttons
       document.getElementById('home-btn').onclick = () => state.activeTabId && api.navigate(state.activeTabId, 'glassflow://home');
+      document.getElementById('shields-btn').onclick = () => void showShieldsModal();
       document.getElementById('bookmarks-btn').onclick = () => void showBookmarksModal(false);
       document.getElementById('extensions-btn').onclick = () => void showExtensionsModal();
       document.getElementById('settings-btn').onclick = () => state.activeTabId && api.navigate(state.activeTabId, 'glassflow://settings');
@@ -792,6 +874,10 @@
             void renderSettingsCenter();
           }
           if (!active.isHome && !active.isSettings) {
+            void api.getShieldsSiteSummary(active.url).then((sum) => {
+              const sb = document.getElementById('shields-badge');
+              if (sb && sum) sb.textContent = String(sum.stats.totalBlocked);
+            });
             void api.detectChromeWebStore(active.url).then((ws) => {
               webstoreExtensionId = ws?.isWebStore ? ws.extensionId : null;
               webstoreBtn.style.display = webstoreExtensionId ? 'inline-block' : 'none';

@@ -8,7 +8,6 @@ import type { BrowserActionRequest } from './browser/action-engine/action-engine
 import { BookmarkManager } from './browser/bookmarks/bookmark-manager'
 import { HistoryStore } from './browser/history/history-store'
 import { HomeSettingsStore, resolveSearchOrNavigateUrl, type HomeSettings } from './browser/home/home-store'
-import { NetworkObserver } from './browser/network/network-observer'
 import type { ObservationOptions } from './browser/observation/types'
 import type { ResourceMode } from './browser/resource-manager/resource-manager'
 import { AIService } from './ai/ai-service'
@@ -21,6 +20,8 @@ import { CredentialsStore } from './settings/credentials-store'
 import { ProfileManager } from './settings/profile-manager'
 import { registerSettingsIpc } from './settings/settings-ipc'
 import { SettingsService } from './settings/settings-service'
+import { ShieldsManager } from './shields/shields-manager'
+import type { ProtectionLevel, ResourceKind } from './shields/shields-types'
 import { ApprovalGate } from './security/approval-gate/approval-gate'
 import { AuditLogger } from './security/audit/audit-log'
 import { PermissionManager } from './security/permissions/permissions'
@@ -46,8 +47,7 @@ let historyStore: HistoryStore | null = null
 let extensionManager: ExtensionManager | null = null
 let settingsService: SettingsService | null = null
 let profileManager: ProfileManager | null = null
-const networkObserver = new NetworkObserver()
-let shieldsBlockedCount = 0
+let shieldsManager: ShieldsManager | null = null
 const auditLogger = new AuditLogger({
   filePath: path.join(app.getPath('userData'), 'logs', 'audit.jsonl'),
 })
@@ -99,7 +99,12 @@ function createWindow() {
   bookmarkManager = new BookmarkManager(path.join(app.getPath('userData'), 'bookmarks.json'))
   historyStore = new HistoryStore(path.join(app.getPath('userData'), 'history.json'))
   profileManager = new ProfileManager(path.join(app.getPath('userData'), 'profiles.json'))
-  sessionManager = new BrowserSessionManager(mainWindow, historyStore)
+  shieldsManager = new ShieldsManager(
+    path.join(app.getPath('userData'), 'shields-state.json'),
+    undefined,
+    auditLogger,
+  )
+  sessionManager = new BrowserSessionManager(mainWindow, historyStore, shieldsManager)
   settingsService = new SettingsService({
     filePath: path.join(app.getPath('userData'), 'glassflow-settings.json'),
     defaultDownloadsDir: app.getPath('downloads'),
@@ -110,15 +115,41 @@ function createWindow() {
 
   const browserSes = session.fromPartition(AI_BROWSER_PARTITION)
   browserSes.webRequest.onBeforeRequest((details, callback) => {
-    const s = settingsService?.getAll()
-    if (s?.shields.enabled && s.shields.blockTrackers && s.shields.level !== 'disabled') {
-      const host = (() => { try { return new URL(details.url).hostname } catch { return '' } })()
-      const isException = s.shields.exceptions.some((ex) => host === ex || host.endsWith('.' + ex))
-      if (!isException && networkObserver.isTrackerUrl(details.url)) {
-        shieldsBlockedCount++
-        callback({ cancel: true })
-        return
-      }
+    if (!shieldsManager) {
+      callback({ cancel: false })
+      return
+    }
+    const activeTab = sessionManager?.getState().tabs.find((t) => t.id === sessionManager?.getState().activeTabId)
+    const siteUrl = details.referrer || activeTab?.url || details.url
+    const mapType = (rt: string): ResourceKind => {
+      if (rt === 'mainFrame') return 'document'
+      if (rt === 'subFrame') return 'subdocument'
+      if (rt === 'script' || rt === 'image' || rt === 'stylesheet' || rt === 'xhr') return rt
+      return 'other'
+    }
+    const res = shieldsManager.evaluateNetworkRequest({
+      siteUrl,
+      requestUrl: details.url,
+      resourceType: mapType(details.resourceType),
+    })
+    callback({ cancel: res.cancel })
+  })
+
+  browserSes.webRequest.onHeadersReceived((details, callback) => {
+    if (shieldsManager?.policy.shouldBlockThirdPartyCookies() && details.responseHeaders) {
+      const activeTab = sessionManager?.getState().tabs.find((t) => t.id === sessionManager?.getState().activeTabId)
+      const siteUrl = details.referrer || activeTab?.url || ''
+      try {
+        const sHost = new URL(siteUrl).hostname
+        const rHost = new URL(details.url).hostname
+        if (sHost && rHost && sHost !== rHost && !shieldsManager.policy.isSiteAllowed(sHost)) {
+          const headers = { ...details.responseHeaders }
+          delete headers['set-cookie']
+          delete headers['Set-Cookie']
+          callback({ responseHeaders: headers })
+          return
+        }
+      } catch {}
     }
     callback({ cancel: false })
   })
@@ -634,7 +665,7 @@ function registerIpc() {
       credentials: credentialsStore,
       bookmarks: bookmarkManager,
       history: historyStore,
-      getShieldsBlockedCount: () => shieldsBlockedCount,
+      getShieldsBlockedCount: () => shieldsManager?.stats.getTotalBlocked() ?? 0,
       clearBrowserStorage: async (opts) => {
         const ses = session.fromPartition(AI_BROWSER_PARTITION)
         if (opts.history) historyStore?.clear()
@@ -647,6 +678,70 @@ function registerIpc() {
       getAppVersion: () => app.getVersion(),
     })
   }
+
+  ipcMain.handle('shields:site-summary', (e, siteUrl: string) => {
+    assertTrustedSender(e)
+    return shieldsManager?.getSiteSummary(siteUrl)
+  })
+  ipcMain.handle('shields:set-site-exception', (e, host: string, allowed: boolean) => {
+    assertTrustedSender(e)
+    shieldsManager?.setSiteException(host, Boolean(allowed))
+    return true
+  })
+  ipcMain.handle('shields:set-level', (e, level: ProtectionLevel) => {
+    assertTrustedSender(e)
+    shieldsManager?.setLevel(level)
+    return true
+  })
+  ipcMain.handle('shields:set-global', (e, enabled: boolean) => {
+    assertTrustedSender(e)
+    shieldsManager?.setGlobalEnabled(Boolean(enabled))
+    return true
+  })
+  ipcMain.handle('shields:lists', (e) => {
+    assertTrustedSender(e)
+    return shieldsManager?.listManager.listAll() ?? []
+  })
+  ipcMain.handle('shields:set-list-enabled', (e, id: string, enabled: boolean) => {
+    assertTrustedSender(e)
+    return shieldsManager?.setListEnabled(id, Boolean(enabled))
+  })
+  ipcMain.handle('shields:update-list', async (e, id: string) => {
+    assertTrustedSender(e)
+    const res = await shieldsManager?.listManager.updateSubscription(id)
+    if (res?.ok) shieldsManager?.engine.recompile()
+    return res
+  })
+  ipcMain.handle('shields:restore-lists', (e) => {
+    assertTrustedSender(e)
+    const lists = shieldsManager?.listManager.restoreDefaults() ?? []
+    shieldsManager?.engine.recompile()
+    return lists
+  })
+  ipcMain.handle('shields:custom-rules', (e) => {
+    assertTrustedSender(e)
+    return shieldsManager?.customRules.list() ?? []
+  })
+  ipcMain.handle('shields:add-rule', (e, raw: string) => {
+    assertTrustedSender(e)
+    return shieldsManager?.addCustomRule(raw)
+  })
+  ipcMain.handle('shields:remove-rule', (e, id: string) => {
+    assertTrustedSender(e)
+    return shieldsManager?.removeCustomRule(id) ?? false
+  })
+  ipcMain.handle('shields:inspector-list', (e, siteHost?: string) => {
+    assertTrustedSender(e)
+    return shieldsManager?.inspector.list(siteHost) ?? []
+  })
+  ipcMain.handle('shields:firewall-add', (e, input: { originHost: string; destinationHost: string; resourceType?: ResourceKind | '*'; action: 'block' | 'allow' | 'noop'; temporary?: boolean }) => {
+    assertTrustedSender(e)
+    return shieldsManager?.sitePermissions.addRule(input)
+  })
+  ipcMain.handle('shields:firewall-remove', (e, id: string) => {
+    assertTrustedSender(e)
+    return shieldsManager?.sitePermissions.removeRule(id) ?? false
+  })
 }
 
 app.whenReady().then(() => {

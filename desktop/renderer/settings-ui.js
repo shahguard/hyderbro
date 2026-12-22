@@ -229,17 +229,46 @@
     // 4. SHIELDS
     if (catId === 'shields') {
       const stats = await api.getShieldsStats();
-      const { wrap, card } = makeCard('GlassFlow Shields (Network Tracker Blocking)');
-      rowControl(card, 'Shields enabled', 'Real blocked requests this session: ' + stats.blockedRequests, toggleCtrl(st.shields.enabled, (v) => void savePatch({ shields: { enabled: v } })));
-      rowControl(card, 'Protection level', 'Controls tracker blocking aggressiveness', selectCtrl(
-        [['standard', 'Standard'], ['aggressive', 'Aggressive'], ['disabled', 'Disabled']],
+      const lists = await api.listShieldsFilterLists();
+      const customRules = await api.listShieldsCustomRules();
+      const { wrap, card } = makeCard('GlassFlow Shields (Ad & Tracker Blocker)');
+      rowControl(card, 'Shields enabled', 'Real blocked requests this session: ' + stats.blockedRequests, toggleCtrl(st.shields.enabled, async (v) => {
+        await api.setShieldsGlobal(v);
+        void savePatch({ shields: { enabled: v } });
+      }));
+      rowControl(card, 'Protection level', 'Standard, Strict, or Custom', selectCtrl(
+        [['standard', 'Standard'], ['strict', 'Strict'], ['custom', 'Custom']],
         st.shields.level,
-        (v) => void savePatch({ shields: { level: v } }),
+        async (v) => { await api.setShieldsLevel(v); void savePatch({ shields: { level: v } }); },
       ));
-      rowControl(card, 'Block known tracking domains', 'Enforced in Electron webRequest.onBeforeRequest', toggleCtrl(st.shields.blockTrackers, (v) => void savePatch({ shields: { blockTrackers: v } })));
       rowControl(card, 'Block third-party cookies', '', toggleCtrl(st.shields.blockThirdPartyCookies, (v) => void savePatch({ shields: { blockThirdPartyCookies: v } })));
-      rowControl(card, 'Upgrade connections to HTTPS', '', toggleCtrl(st.shields.httpsPreferred, (v) => void savePatch({ shields: { httpsPreferred: v } })));
       contentEl.appendChild(wrap);
+
+      const { wrap: w2, card: c2 } = makeCard('Filter Lists');
+      lists.forEach((l) => {
+        rowControl(c2, l.name, l.category + ' | ' + l.ruleCount + ' rules | v' + l.version, toggleCtrl(l.enabled, async (v) => {
+          await api.setShieldsListEnabled(l.id, v);
+          void renderSettingsCenter();
+        }));
+      });
+      rowControl(c2, 'Restore default filter lists', '', btnCtrl('Restore Defaults', '', async () => {
+        await api.restoreShieldsDefaultLists();
+        void renderSettingsCenter();
+      }));
+      contentEl.appendChild(w2);
+
+      const { wrap: w3, card: c3 } = makeCard('Custom Filter Rules (' + customRules.length + ')');
+      rowControl(c3, 'Add custom Adblock/Cosmetic rule', 'e.g. ||ads.example.com^ or ##.ad-banner', btnCtrl('+ Add Rule', 'primary', async () => {
+        const rule = prompt('Enter filter rule:');
+        if (rule) { await api.addShieldsCustomRule(rule); void renderSettingsCenter(); }
+      }));
+      customRules.forEach((r) => {
+        rowControl(c3, r.raw, r.enabled ? 'Active' : 'Disabled', btnCtrl('Remove', 'danger', async () => {
+          await api.removeShieldsCustomRule(r.id);
+          void renderSettingsCenter();
+        }));
+      });
+      contentEl.appendChild(w3);
       return;
     }
 
