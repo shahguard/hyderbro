@@ -1,4 +1,4 @@
-import { app, BrowserWindow, WebContentsView, session } from 'electron'
+import { app, BrowserWindow, clipboard, Menu, type MenuItemConstructorOptions, WebContentsView, session } from 'electron'
 import crypto from 'node:crypto'
 import path from 'node:path'
 import type { WorkflowRecorder } from '../../skills/recorder/recorder'
@@ -235,6 +235,54 @@ export class BrowserSessionManager {
     })
 
     const wc = view.webContents
+    wc.on('context-menu', (_event, params) => {
+      const template: MenuItemConstructorOptions[] = []
+      if (params.linkURL) {
+        const linkCheck = validateNavigationUrl(params.linkURL)
+        if (linkCheck.ok && !isLocalPrivilegedUrl(linkCheck.url)) {
+          template.push({ label: 'Open link in new tab', click: () => this.createTab(linkCheck.url) })
+        }
+        template.push({ label: 'Copy link address', click: () => clipboard.writeText(params.linkURL) })
+        template.push({ type: 'separator' })
+      }
+      if (params.mediaType === 'image' && params.srcURL) {
+        template.push({ label: 'Save image as...', click: () => wc.downloadURL(params.srcURL) })
+        template.push({ label: 'Copy image address', click: () => clipboard.writeText(params.srcURL) })
+        template.push({ type: 'separator' })
+      }
+      if (params.isEditable) {
+        template.push({ label: 'Cut', role: 'cut', enabled: params.editFlags.canCut })
+        template.push({ label: 'Copy', role: 'copy', enabled: params.editFlags.canCopy })
+        template.push({ label: 'Paste', role: 'paste', enabled: params.editFlags.canPaste })
+        template.push({ label: 'Select all', role: 'selectAll' })
+        template.push({ type: 'separator' })
+      } else if (params.selectionText && params.selectionText.trim()) {
+        const q = params.selectionText.trim()
+        template.push({ label: 'Copy', role: 'copy' })
+        template.push({
+          label: `Search Google for "${q.slice(0, 32)}${q.length > 32 ? '...' : ''}"`,
+          click: () => this.createTab(`https://www.google.com/search?q=${encodeURIComponent(q)}`),
+        })
+        template.push({ type: 'separator' })
+      }
+      template.push(
+        { label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
+        { label: 'Forward', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
+        { label: 'Reload', click: () => wc.reload() },
+        { type: 'separator' },
+        { label: 'Copy page URL', click: () => clipboard.writeText(wc.getURL()) },
+        { label: 'Print...', click: () => wc.print() },
+        { type: 'separator' },
+        {
+          label: 'Inspect',
+          click: () => {
+            wc.inspectElement(params.x, params.y)
+            if (!wc.isDevToolsOpened()) wc.openDevTools({ mode: 'detach' })
+          },
+        },
+      )
+      Menu.buildFromTemplate(template).popup({ window: this.win })
+    })
     wc.on('will-navigate', (event, navUrl) => {
       const check = validateNavigationUrl(navUrl)
       if (!check.ok || isLocalPrivilegedUrl(check.url)) {

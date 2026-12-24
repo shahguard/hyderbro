@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type MenuItemConstructorOptions } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { AgentOrchestrator } from './agent/orchestrator/orchestrator'
@@ -265,6 +265,34 @@ function createWindow() {
       event.preventDefault()
       sessionManager.reload(state.activeTabId)
     }
+  })
+
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    const template: MenuItemConstructorOptions[] = []
+    if (params.isEditable) {
+      template.push(
+        { label: 'Cut', role: 'cut', enabled: params.editFlags.canCut },
+        { label: 'Copy', role: 'copy', enabled: params.editFlags.canCopy },
+        { label: 'Paste', role: 'paste', enabled: params.editFlags.canPaste },
+        { label: 'Select all', role: 'selectAll' },
+        { type: 'separator' },
+      )
+    } else if (params.selectionText && params.selectionText.trim()) {
+      template.push({ label: 'Copy', role: 'copy' }, { type: 'separator' })
+    }
+    template.push(
+      { label: 'Reload Browser Shell', click: () => mainWindow?.webContents.reload() },
+      {
+        label: 'Inspect Element',
+        click: () => {
+          mainWindow?.webContents.inspectElement(params.x, params.y)
+          if (mainWindow && !mainWindow.webContents.isDevToolsOpened()) {
+            mainWindow.webContents.openDevTools({ mode: 'detach' })
+          }
+        },
+      },
+    )
+    if (mainWindow) Menu.buildFromTemplate(template).popup({ window: mainWindow })
   })
 
   const customUrl = process.env.AI_BROWSER_SHELL_URL
