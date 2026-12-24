@@ -28,23 +28,25 @@
         isHome: !openSettings,
         isSettings: openSettings,
         isLoading: false,
+        canGoBack: false,
+        canGoForward: false,
       },
     ],
   };
 
   function notifyState() {
-    stateListeners.forEach((cb) => cb(JSON.parse(JSON.stringify(state))));
+    const snap = JSON.parse(JSON.stringify(state));
+    stateListeners.forEach((cb) => cb(snap));
   }
 
-  window.aiBrowser = {
-    getState: async () => state,
-    onState: (cb) => {
+  const baseApi = {
+    getState: async () => JSON.parse(JSON.stringify(state)),
+    onStateChange: (cb) => {
       stateListeners.push(cb);
       setTimeout(() => notifyState(), 0);
       return () => {};
     },
-    onAgentStream: () => () => {},
-    onToggleAgentSidebar: () => () => {},
+    setBounds: () => {},
     createTab: async (url) => {
       const id = 'tab-' + Date.now();
       state.tabs.push({
@@ -54,6 +56,8 @@
         isHome: !url || url === 'glassflow://home',
         isSettings: url === 'glassflow://settings',
         isLoading: false,
+        canGoBack: false,
+        canGoForward: false,
       });
       state.activeTabId = id;
       notifyState();
@@ -118,10 +122,18 @@
     exportBookmarks: () => apiGet('bookmarks/export'),
     importBookmarks: (raw) => apiPost('bookmarks/import', { raw }),
     getDiagnostics: () => apiGet('about/diagnostics'),
-    listBookmarks: async () => [],
+    getBookmarksSnapshot: async () => ({ bookmarks: [], folders: [] }),
     listHistory: async () => [],
-    listSkills: async () => [],
-    getSkillRegistry: async () => [],
-    listAiModels: async () => [],
+    listRuntimeSkills: async () => [],
+    listSavedSkills: async () => [],
+    getResourceMetrics: async () => ({ mode: 'balanced', memoryMb: 0 }),
+    getActiveAgentContext: async () => null,
   };
+
+  window.aiBrowser = new Proxy(baseApi, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      return async () => null;
+    },
+  });
 })();
