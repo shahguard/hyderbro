@@ -7,3 +7,5 @@ desktop/release-latest/
 *.log
 .DS_Store
 Thumbs.db
+
+desktop/native/glassflow-adblock/target/
