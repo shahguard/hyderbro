@@ -35,6 +35,7 @@ describe('Brave adblock-rust native Shields integration', () => {
     createdManagers.push(mgr)
 
     mgr.addCustomRule('||ads.fixture.test^$third-party')
+    mgr.addCustomRule('||partner-content.fixture.test^$third-party')
     mgr.addCustomRule('||tracker.fixture.test/pixel.png$image')
     mgr.addCustomRule('||api.fixture.test/telemetry$xhr,script')
     mgr.addCustomRule('@@||ads.fixture.test/safe.js$domain=trusted.fixture.org')
@@ -47,10 +48,10 @@ describe('Brave adblock-rust native Shields integration', () => {
     })
     expect(adBlock.cancel).toBe(true)
 
-    // 2. First-party request to ads.fixture.test passes $third-party rule
+    // 2. First-party request passes $third-party rule
     const firstParty = mgr.evaluateNetworkRequest({
-      siteUrl: 'https://ads.fixture.test/home',
-      requestUrl: 'https://ads.fixture.test/banner.js',
+      siteUrl: 'https://partner-content.fixture.test/home',
+      requestUrl: 'https://partner-content.fixture.test/first-party-script.js',
       resourceType: 'script',
     })
     expect(firstParty.cancel).toBe(false)

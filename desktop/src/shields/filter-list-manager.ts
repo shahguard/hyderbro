@@ -1,5 +1,27 @@
 import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
 import type { FilterCategory, FilterListEntry } from './shields-types'
+
+function loadBundledFilterFile(filename: string, fallback: string): string {
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
+  const candidates = [
+    resourcesPath ? path.join(resourcesPath, 'filters', filename) : '',
+    path.resolve(__dirname, '../../resources/filters', filename),
+    path.resolve(process.cwd(), 'resources/filters', filename),
+    path.resolve(process.cwd(), 'desktop/resources/filters', filename),
+  ].filter(Boolean)
+
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) {
+        const text = fs.readFileSync(p, 'utf8')
+        if (text.trim().length > 0) return text
+      }
+    } catch {}
+  }
+  return fallback
+}
 
 const BUILTIN_ADS_RULES = [
   '! GlassFlow Built-in Advertising Filters (Lightweight)',
@@ -56,28 +78,59 @@ export function countValidFilterLines(rawRules: string): number {
 
 export function createDefaultFilterLists(): FilterListEntry[] {
   const now = new Date().toISOString()
+  const easylist = loadBundledFilterFile('easylist.txt', BUILTIN_ADS_RULES)
+  const easyprivacy = loadBundledFilterFile('easyprivacy.txt', BUILTIN_TRACKER_RULES)
+  const peterLowe = loadBundledFilterFile('peter-lowe.txt', '')
+  const ublockFilters = loadBundledFilterFile('ublock-filters.txt', '')
+
   return [
     {
       id: 'gf-ads-base',
-      name: 'GlassFlow Ads Base (EasyList-compatible)',
+      name: 'EasyList (Advertising Filters)',
       category: 'ads',
+      url: 'https://easylist.to/easylist/easylist.txt',
       enabled: true,
       builtIn: true,
-      version: '2026.12.1',
+      version: '2026.12.24',
       lastUpdated: now,
-      ruleCount: countValidFilterLines(BUILTIN_ADS_RULES),
-      rawRules: BUILTIN_ADS_RULES,
+      ruleCount: countValidFilterLines(easylist),
+      rawRules: easylist,
     },
     {
       id: 'gf-privacy-trackers',
-      name: 'GlassFlow Privacy Trackers (EasyPrivacy-compatible)',
+      name: 'EasyPrivacy (Tracking Protection)',
       category: 'trackers',
+      url: 'https://easylist.to/easylist/easyprivacy.txt',
       enabled: true,
       builtIn: true,
-      version: '2026.12.1',
+      version: '2026.12.24',
       lastUpdated: now,
-      ruleCount: countValidFilterLines(BUILTIN_TRACKER_RULES),
-      rawRules: BUILTIN_TRACKER_RULES,
+      ruleCount: countValidFilterLines(easyprivacy),
+      rawRules: easyprivacy,
+    },
+    {
+      id: 'gf-ublock-filters',
+      name: 'uBlock Origin Filters (Ads & Popups)',
+      category: 'ads',
+      url: 'https://ublockorigin.github.io/uAssets/filters/filters.txt',
+      enabled: true,
+      builtIn: true,
+      version: '2026.12.24',
+      lastUpdated: now,
+      ruleCount: countValidFilterLines(ublockFilters),
+      rawRules: ublockFilters,
+    },
+    {
+      id: 'gf-peter-lowe',
+      name: "Peter Lowe's Ad & Tracking Server List",
+      category: 'ads',
+      url: 'https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext',
+      enabled: true,
+      builtIn: true,
+      version: '2026.12.24',
+      lastUpdated: now,
+      ruleCount: countValidFilterLines(peterLowe),
+      rawRules: peterLowe,
     },
     {
       id: 'gf-malware-miners',
@@ -85,7 +138,7 @@ export function createDefaultFilterLists(): FilterListEntry[] {
       category: 'malware',
       enabled: true,
       builtIn: true,
-      version: '2026.12.1',
+      version: '2026.12.24',
       lastUpdated: now,
       ruleCount: countValidFilterLines(BUILTIN_MALWARE_RULES),
       rawRules: BUILTIN_MALWARE_RULES,
@@ -96,7 +149,7 @@ export function createDefaultFilterLists(): FilterListEntry[] {
       category: 'annoyances',
       enabled: false,
       builtIn: true,
-      version: '2026.12.1',
+      version: '2026.12.24',
       lastUpdated: now,
       ruleCount: countValidFilterLines(BUILTIN_ANNOYANCE_RULES),
       rawRules: BUILTIN_ANNOYANCE_RULES,

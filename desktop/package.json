@@ -31,6 +31,10 @@
         "to": "native/glassflow_adblock.node"
       },
       {
+        "from": "resources/filters",
+        "to": "filters"
+      },
+      {
         "from": "THIRD_PARTY_NOTICES.txt",
         "to": "THIRD_PARTY_NOTICES.txt"
       }

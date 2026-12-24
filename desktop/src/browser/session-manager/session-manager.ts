@@ -242,9 +242,46 @@ export class BrowserSessionManager {
     wc.setWindowOpenHandler(({ url }) => {
       const check = validateNavigationUrl(url)
       if (check.ok && !isLocalPrivilegedUrl(check.url)) {
+        if (this.shieldsManager) {
+          const popupDecision = this.shieldsManager.evaluateNetworkRequest({
+            siteUrl: tab.snapshot.url || check.url,
+            requestUrl: check.url,
+            resourceType: 'document',
+          })
+          if (popupDecision.cancel) {
+            return { action: 'deny' }
+          }
+          // Block suspicious third-party popunders/redirects when Shields protection is active on the current site
+          try {
+            const siteHost = new URL(tab.snapshot.url).hostname
+            const targetHost = new URL(check.url).hostname
+            if (
+              siteHost &&
+              targetHost &&
+              siteHost !== targetHost &&
+              !this.shieldsManager.policy.isSiteAllowed(siteHost) &&
+              this.shieldsManager.policy.isGlobalEnabled() &&
+              /pop|ad|click|redirect|promo|track|bet|casino|stream/i.test(check.url)
+            ) {
+              return { action: 'deny' }
+            }
+          } catch {}
+        }
         this.createTab(check.url)
       }
       return { action: 'deny' }
+    })
+    wc.on('dom-ready', () => {
+      if (this.shieldsManager) {
+        const currentUrl = wc.getURL() || tab.snapshot.url
+        const { css, injectedScript } = this.shieldsManager.getCosmeticResourcesForPage(currentUrl)
+        if (css) {
+          void wc.insertCSS(css).catch(() => {})
+        }
+        if (injectedScript && injectedScript.trim()) {
+          void wc.executeJavaScript(`(function(){ try { ${injectedScript} } catch(_) {} })();`, false).catch(() => {})
+        }
+      }
     })
     wc.on('did-start-loading', () => {
       tab.snapshot.isLoading = true
