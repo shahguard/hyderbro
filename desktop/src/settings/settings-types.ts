@@ -62,6 +62,7 @@ export interface GlassFlowSettingsState {
     showDownloadsButton: boolean
     showExtensionsButton: boolean
     showAgentButton: boolean
+    sidebarMode?: 'on' | 'autohide' | 'off'
     toolbarDensity: 'compact' | 'comfortable'
     defaultFont: string
     fontSize: number

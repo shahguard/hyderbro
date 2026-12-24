@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { AgentOrchestrator } from './agent/orchestrator/orchestrator'
@@ -8,6 +8,7 @@ import type { BrowserActionRequest } from './browser/action-engine/action-engine
 import { BookmarkManager } from './browser/bookmarks/bookmark-manager'
 import { HistoryStore } from './browser/history/history-store'
 import { HomeSettingsStore, resolveSearchOrNavigateUrl, type HomeSettings } from './browser/home/home-store'
+import { BrowserMenuService, type SidebarMode } from './browser/menu/menu-service'
 import type { ObservationOptions } from './browser/observation/types'
 import type { ResourceMode } from './browser/resource-manager/resource-manager'
 import { AIService } from './ai/ai-service'
@@ -46,6 +47,7 @@ let bookmarkManager: BookmarkManager | null = null
 let historyStore: HistoryStore | null = null
 let extensionManager: ExtensionManager | null = null
 let settingsService: SettingsService | null = null
+let menuService: BrowserMenuService | null = null
 let profileManager: ProfileManager | null = null
 let shieldsManager: ShieldsManager | null = null
 const auditLogger = new AuditLogger({
@@ -112,6 +114,7 @@ function createWindow() {
     resourceManager: sessionManager.resourceManager,
     audit: auditLogger,
   })
+  menuService = new BrowserMenuService(settingsService)
 
   const browserSes = session.fromPartition(AI_BROWSER_PARTITION)
   browserSes.setPermissionRequestHandler((_wc, permission, callback) => {
@@ -809,6 +812,179 @@ function registerIpc() {
       downloads: { ...settingsService.getAll().downloads, defaultDir: dir },
     })
     return { ok: true, dir, state: updated.state }
+  })
+  ipcMain.handle('downloads:open-file', async (e, filePath: string) => {
+    assertTrustedSender(e)
+    if (!filePath || !fs.existsSync(filePath)) return { ok: false, error: 'File not found' }
+    const err = await shell.openPath(filePath)
+    return err ? { ok: false, error: err } : { ok: true }
+  })
+  ipcMain.handle('downloads:show-in-folder', (e, filePath: string) => {
+    assertTrustedSender(e)
+    if (!filePath || !fs.existsSync(filePath)) return false
+    shell.showItemInFolder(filePath)
+    return true
+  })
+  ipcMain.handle('menu:new-window', (e) => {
+    assertTrustedSender(e)
+    const win = new BrowserWindow({
+      width: 1400,
+      height: 900,
+      minWidth: 1000,
+      minHeight: 700,
+      backgroundColor: '#0f1115',
+      title: 'GlassFlow AI Browser',
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    })
+    void win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'))
+    return { ok: true }
+  })
+  ipcMain.handle('menu:new-private-window', (e) => {
+    assertTrustedSender(e)
+    const privPartition = `glassflow-private-${Date.now()}`
+    const win = new BrowserWindow({
+      width: 1360,
+      height: 860,
+      backgroundColor: '#12101a',
+      title: 'GlassFlow Private Window (Non-Persistent)',
+      webPreferences: {
+        partition: privPartition,
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    })
+    void win.loadURL('https://www.google.com')
+    return { ok: true, isolated: true, note: 'Non-persistent session (not Tor-routed).' }
+  })
+  ipcMain.handle('menu:fullscreen', (e) => {
+    assertTrustedSender(e)
+    if (!mainWindow) return false
+    const next = !mainWindow.isFullScreen()
+    mainWindow.setFullScreen(next)
+    return next
+  })
+  ipcMain.handle('menu:zoom', (e, action: 'in' | 'out' | 'reset' | number) => {
+    assertTrustedSender(e)
+    const wc = sessionManager?.getActiveWebContents()
+    if (!wc || !menuService) return { zoomPercent: 100 }
+    let host = ''
+    try { host = new URL(wc.getURL()).hostname } catch {}
+    const nextFactor = menuService.computeZoomFactor(wc.getZoomFactor(), action, host)
+    wc.setZoomFactor(nextFactor)
+    return { zoomPercent: Math.round(nextFactor * 100) }
+  })
+  ipcMain.handle('menu:print', (e) => {
+    assertTrustedSender(e)
+    const wc = sessionManager?.getActiveWebContents()
+    if (!wc) return { ok: false, error: 'No active webpage tab to print.' }
+    wc.print({}, (success, failureReason) => {
+      if (!success) {
+        auditLogger.record({
+          actor: 'user',
+          action: 'tab.print',
+          target: wc.getURL(),
+          outcome: 'failed',
+          severity: 'warning',
+          details: { failureReason },
+        })
+      }
+    })
+    return { ok: true }
+  })
+  ipcMain.handle('menu:find-in-page', (e, text: string, forward = true, findNext = false) => {
+    assertTrustedSender(e)
+    const wc = sessionManager?.getActiveWebContents()
+    if (!wc || !text) return { ok: false }
+    const requestId = wc.findInPage(text, { forward, findNext })
+    return { ok: true, requestId }
+  })
+  ipcMain.handle('menu:stop-find', (e) => {
+    assertTrustedSender(e)
+    const wc = sessionManager?.getActiveWebContents()
+    wc?.stopFindInPage('clearSelection')
+    return true
+  })
+  ipcMain.handle('menu:save-page', async (e) => {
+    assertTrustedSender(e)
+    const wc = sessionManager?.getActiveWebContents()
+    if (!wc || !mainWindow) return { ok: false, error: 'No active webpage tab.' }
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save Page',
+      defaultPath: path.join(app.getPath('downloads'), 'page.html'),
+      filters: [{ name: 'HTML Page', extensions: ['html', 'htm'] }],
+    })
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true }
+    await wc.savePage(res.filePath, 'HTMLComplete')
+    return { ok: true, filePath: res.filePath }
+  })
+  ipcMain.handle('menu:save-pdf', async (e) => {
+    assertTrustedSender(e)
+    const wc = sessionManager?.getActiveWebContents()
+    if (!wc || !mainWindow) return { ok: false, error: 'No active webpage tab.' }
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save Page as PDF',
+      defaultPath: path.join(app.getPath('downloads'), 'page.pdf'),
+      filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+    })
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true }
+    const pdf = await wc.printToPDF({})
+    fs.writeFileSync(res.filePath, pdf)
+    return { ok: true, filePath: res.filePath }
+  })
+  ipcMain.handle('menu:screenshot', async (e) => {
+    assertTrustedSender(e)
+    const wc = sessionManager?.getActiveWebContents()
+    if (!wc || !mainWindow) return { ok: false, error: 'No active webpage tab.' }
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save Page Screenshot',
+      defaultPath: path.join(app.getPath('downloads'), `glassflow-shot-${Date.now()}.png`),
+      filters: [{ name: 'PNG Image', extensions: ['png'] }],
+    })
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true }
+    const img = await wc.capturePage()
+    fs.writeFileSync(res.filePath, img.toPNG())
+    return { ok: true, filePath: res.filePath }
+  })
+  ipcMain.handle('menu:devtools', (e) => {
+    assertTrustedSender(e)
+    const wc = sessionManager?.getActiveWebContents()
+    if (wc) {
+      wc.openDevTools({ mode: 'detach' })
+      return { ok: true, target: 'active-tab' }
+    }
+    mainWindow?.webContents.openDevTools({ mode: 'detach' })
+    return { ok: true, target: 'shell' }
+  })
+  ipcMain.handle('menu:sidebar-mode', (e, mode: SidebarMode) => {
+    assertTrustedSender(e)
+    return menuService?.setSidebarMode(mode) ?? mode
+  })
+  ipcMain.handle('menu:availability', (e) => {
+    assertTrustedSender(e)
+    return menuService?.getFeatureAvailability()
+  })
+  ipcMain.handle('menu:exit', async (e) => {
+    assertTrustedSender(e)
+    const downloads = sessionManager?.downloadManager.listDownloads() ?? []
+    if (menuService?.hasActiveDownloads(downloads) && mainWindow) {
+      const res = await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        buttons: ['Cancel', 'Exit Anyway'],
+        defaultId: 0,
+        title: 'Active Downloads in Progress',
+        message: 'Downloads are still active. Exit GlassFlow anyway?',
+      })
+      if (res.response === 0) return { exited: false }
+    }
+    app.quit()
+    return { exited: true }
   })
 }
 

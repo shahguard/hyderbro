@@ -18,6 +18,7 @@ const { CredentialsStore } = require('../dist/settings/credentials-store.js')
 const { ProfileManager } = require('../dist/settings/profile-manager.js')
 const { SettingsService } = require('../dist/settings/settings-service.js')
 const { ShieldsManager } = require('../dist/shields/shields-manager.js')
+const { BrowserMenuService } = require('../dist/browser/menu/menu-service.js')
 
 const PORT = Number(process.env.GLASSFLOW_PREVIEW_PORT || 4173)
 const RENDERER_DIR = path.resolve(__dirname, '../renderer')
@@ -37,6 +38,7 @@ const vault = new SecretVault(path.join(DATA_DIR, 'vault.json'))
 const credentials = new CredentialsStore(vault, path.join(DATA_DIR, 'credentials.json'))
 const bookmarks = new BookmarkManager(path.join(DATA_DIR, 'bookmarks.json'))
 const shields = new ShieldsManager(path.join(DATA_DIR, 'shields-state.json'), resourceManager)
+const menuService = new BrowserMenuService(settingsService)
 const extensions = new ExtensionManager(
   path.join(DATA_DIR, 'extensions'),
   path.join(DATA_DIR, 'extensions-state.json'),
@@ -117,6 +119,10 @@ const server = http.createServer(async (req, res) => {
       'autofill/delete-password': () => credentials.deletePassword(body.id),
       'bookmarks/export': () => bookmarks.exportJson(),
       'bookmarks/import': () => bookmarks.importJson(String(body.raw || '[]')),
+      'menu/sidebar-mode': () => menuService.setSidebarMode(body.mode || 'off'),
+      'menu/availability': () => menuService.getFeatureAvailability(),
+      'menu/zoom': () => ({ zoomPercent: Math.round(menuService.computeZoomFactor(1, body.action || 'reset') * 100) }),
+      'browser/list-downloads': () => [],
       'home/get': () => homeStore.getSettings(),
       'about/diagnostics': () => ({
         appVersion: '0.1.0',

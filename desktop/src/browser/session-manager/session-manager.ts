@@ -154,6 +154,12 @@ export class BrowserSessionManager {
     return session.fromPartition(AI_BROWSER_PARTITION)
   }
 
+  getActiveWebContents() {
+    if (!this.activeTabId) return null
+    const tab = this.tabs.get(this.activeTabId)
+    return tab?.view && !tab.view.webContents.isDestroyed() ? tab.view.webContents : null
+  }
+
   private attachSessionDownloadHandler() {
     if (this.downloadListenerAttached) return
     this.downloadListenerAttached = true

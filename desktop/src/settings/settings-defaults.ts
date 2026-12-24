@@ -40,6 +40,7 @@ export function createDefaultSettings(defaultDownloadsDir = ''): GlassFlowSettin
       showDownloadsButton: true,
       showExtensionsButton: true,
       showAgentButton: true,
+      sidebarMode: 'off',
       toolbarDensity: 'comfortable',
       defaultFont: 'Segoe UI',
       fontSize: 16,

@@ -21,13 +21,15 @@
 
     const homeBtn = document.getElementById('home-btn')
     const bmBtn = document.getElementById('bookmarks-btn')
+    const dlBtn = document.getElementById('downloads-btn')
     const extBtn = document.getElementById('extensions-btn')
     const shieldsBtn = document.getElementById('shields-btn')
     const agentBtn = document.getElementById('agent-toggle-btn')
     if (homeBtn) homeBtn.style.display = st.appearance.showHomeButton ? '' : 'none'
     if (bmBtn) bmBtn.style.display = st.appearance.showBookmarksBar ? '' : 'none'
+    if (dlBtn) dlBtn.style.display = st.appearance.showDownloadsButton ? '' : 'none'
     if (extBtn) extBtn.style.display = st.appearance.showExtensionsButton ? '' : 'none'
-    if (shieldsBtn) shieldsBtn.style.display = st.appearance.showDownloadsButton === false ? '' : ''
+    if (shieldsBtn) shieldsBtn.style.display = ''
     if (agentBtn) agentBtn.style.display = st.appearance.showAgentButton ? '' : 'none'
 
     document.body.style.filter = st.accessibility.highContrast ? 'contrast(1.2)' : ''
@@ -600,6 +602,10 @@
   });
 
   window.renderSettingsCenter = renderSettingsCenter;
+  window.setActiveSettingsCategory = function (catId) {
+    activeCategory = catId;
+    void renderSettingsCenter();
+  };
   // Apply saved theme/appearance immediately on startup and render if Settings tab is already active
   void api.getAllSettings().then((d) => {
     if (d?.state) applyBrowserAppearance(d.state);
