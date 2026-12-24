@@ -352,6 +352,17 @@
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); void api.newPrivateWindow(); }
   });
 
+  // Real Sidebar Autohide edge-hover controller
+  document.addEventListener('mousemove', (e) => {
+    if (sidebarMode !== 'autohide' || typeof window.toggleSidebar !== 'function') return;
+    const sb = document.getElementById('sidebar');
+    if (e.clientX >= window.innerWidth - 14) {
+      window.toggleSidebar(true);
+    } else if (sb && sb.classList.contains('open') && e.clientX < window.innerWidth - 440) {
+      window.toggleSidebar(false);
+    }
+  });
+
   if (typeof api.onDownloads === 'function') {
     api.onDownloads((records) => {
       const badge = document.getElementById('downloads-badge');
