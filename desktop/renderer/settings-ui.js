@@ -360,13 +360,19 @@
 
     // 10. EXTENSIONS
     if (catId === 'extensions') {
-      const { wrap, card } = makeCard('Chrome Extensions');
+      const { wrap, card } = makeCard('Chrome Extensions & Web Store Discovery');
       const exts = await api.listExtensions();
-      rowControl(card, 'Installed extensions (' + exts.length + ')', 'Load unpacked folders or .zip/.crx packages and inspect compatibility', btnCtrl('Open Extensions Manager', 'primary', () => {
+      const resSum = api.getExtensionResourceSummary ? await api.getExtensionResourceSummary() : { loadedCount: 0, totalCount: exts.length, pinnedCount: 0, mode: 'balanced' };
+      rowControl(card, 'Installed extensions (' + exts.length + ')', 'Loaded: ' + resSum.loadedCount + ' | Pinned: ' + resSum.pinnedCount + ' | Resource mode: ' + resSum.mode, btnCtrl('Open Extensions Manager', 'primary', () => {
         if (typeof window.showExtensionsModal === 'function') void window.showExtensionsModal();
       }));
+      rowControl(card, 'Explore Chrome Web Store', 'Browse https://chromewebstore.google.com/ (direct 1-click .crx install is not supported in Electron; use unpacked or .zip)', btnCtrl('Open Web Store', '', () => {
+        void api.createTab('https://chromewebstore.google.com/');
+      }));
       exts.forEach((ext) => {
-        rowControl(card, ext.name + ' v' + ext.version, 'Permissions: ' + (ext.permissions.join(', ') || 'none'), toggleCtrl(ext.enabled, async (v) => {
+        const badge = ext.compatibilityBadge || 'partially_supported';
+        const desc = 'Badge: ' + badge + ' | Source: ' + ext.sourceKind + ' | Perms: ' + (ext.permissions.join(', ') || 'none') + (ext.lastError ? ' | Error: ' + ext.lastError : '');
+        rowControl(card, ext.name + ' v' + ext.version, desc, toggleCtrl(ext.enabled, async (v) => {
           await api.setExtensionEnabled(ext.id, v);
           void renderSettingsCenter();
         }));

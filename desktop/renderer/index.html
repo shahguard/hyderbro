@@ -670,8 +670,19 @@
             await api.installExtension(req.sourcePath, 'package', req.approvalId);
             closeModal(); void showExtensionsModal();
           };
-          topActs.appendChild(instUnpacked); topActs.appendChild(instPkg);
+          const exploreBtn = document.createElement('button');
+          exploreBtn.textContent = 'Explore Chrome Web Store';
+          exploreBtn.onclick = () => {
+            closeModal();
+            void api.createTab('https://chromewebstore.google.com/');
+          };
+          topActs.appendChild(instUnpacked); topActs.appendChild(instPkg); topActs.appendChild(exploreBtn);
           body.appendChild(topActs);
+
+          const note = document.createElement('div');
+          note.style.cssText = 'font-size:12px;color:var(--muted);padding:6px 8px;border:1px solid var(--border);border-radius:6px;';
+          note.textContent = 'Electron 45.8.2 loads unpacked folders and validated .zip packages. Direct 1-click Chrome Web Store .crx installation requires a full Chromium embedder.';
+          body.appendChild(note);
 
           const exts = await api.listExtensions();
           if (exts.length === 0) {
@@ -682,15 +693,30 @@
             exts.forEach((ext) => {
               const row = document.createElement('div'); row.className = 'list-row';
               const info = document.createElement('div');
-              info.innerHTML = '<strong>' + ext.name + ' v' + ext.version + '</strong> <span class="badge">' + (ext.enabled ? 'enabled' : 'disabled') + '</span><div style="color:var(--muted)">Perms: ' + (ext.permissions.join(', ') || 'none') + '</div>';
-              const acts = document.createElement('div'); acts.style.cssText = 'display:flex;gap:4px;';
+              const iconHtml = ext.iconDataUrl ? '<img src="' + ext.iconDataUrl + '" style="width:20px;height:20px;vertical-align:middle;margin-right:6px;border-radius:4px;" />' : '';
+              const compatLabel = ext.compatibilityBadge === 'fully_supported' ? 'Supported (Tested APIs)' : (ext.compatibilityBadge === 'unsupported' ? 'Unsupported' : 'Partially Supported');
+              const errHtml = ext.lastError ? '<div style="color:#f87171">Error: ' + ext.lastError + '</div>' : '';
+              info.innerHTML = iconHtml + '<strong>' + ext.name + ' v' + ext.version + '</strong> <span class="badge">' + (ext.enabled ? 'enabled' : 'disabled') + '</span> <span class="badge">' + compatLabel + '</span><div style="color:var(--muted)">Source: ' + ext.sourceKind + ' | Perms: ' + (ext.permissions.join(', ') || 'none') + '</div>' + errHtml;
+              const acts = document.createElement('div'); acts.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
+              if (ext.enabled && ext.hasPopup && ext.popupPage && ext.electronExtensionId) {
+                const popBtn = document.createElement('button'); popBtn.textContent = 'Popup';
+                popBtn.onclick = () => { closeModal(); void api.createTab('chrome-extension://' + ext.electronExtensionId + '/' + ext.popupPage.replace(/^\/+/, '')); };
+                acts.appendChild(popBtn);
+              }
+              if (ext.enabled && ext.hasOptionsPage && ext.optionsPage && ext.electronExtensionId) {
+                const optBtn = document.createElement('button'); optBtn.textContent = 'Options';
+                optBtn.onclick = () => { closeModal(); void api.createTab('chrome-extension://' + ext.electronExtensionId + '/' + ext.optionsPage.replace(/^\/+/, '')); };
+                acts.appendChild(optBtn);
+              }
+              const pinBtn = document.createElement('button'); pinBtn.textContent = ext.pinned ? 'Unpin' : 'Pin';
+              pinBtn.onclick = async () => { await api.pinExtension(ext.id, !ext.pinned); closeModal(); void showExtensionsModal(); };
               const tog = document.createElement('button'); tog.textContent = ext.enabled ? 'Disable' : 'Enable';
               tog.onclick = async () => { await api.setExtensionEnabled(ext.id, !ext.enabled); closeModal(); void showExtensionsModal(); };
               const rel = document.createElement('button'); rel.textContent = 'Reload';
               rel.onclick = async () => { await api.reloadExtension(ext.id); closeModal(); void showExtensionsModal(); };
               const rem = document.createElement('button'); rem.className = 'danger'; rem.textContent = 'Remove';
               rem.onclick = async () => { await api.removeExtension(ext.id); closeModal(); void showExtensionsModal(); };
-              acts.appendChild(tog); acts.appendChild(rel); acts.appendChild(rem);
+              acts.appendChild(pinBtn); acts.appendChild(tog); acts.appendChild(rel); acts.appendChild(rem);
               row.appendChild(info); row.appendChild(acts);
               body.appendChild(row);
             });

@@ -3,6 +3,12 @@ export type CompatStatus =
   | 'partially_supported'
   | 'unsupported'
   | 'requires_implementation'
+  | 'requires_chromium_migration'
+
+export type CompatibilityBadge =
+  | 'fully_supported'
+  | 'partially_supported'
+  | 'unsupported'
 
 export interface ChromeApiCompatEntry {
   api: string
@@ -24,7 +30,15 @@ export interface ParsedExtensionManifest {
   hasOptionsPage: boolean
   optionsPage?: string
   iconRelativePath?: string
+  compatibilityBadge: CompatibilityBadge
   compatibilityWarnings: string[]
+}
+
+export interface ExtensionPermissionSummary {
+  sensitivePermissions: string[]
+  hostAccess: string[]
+  canDisableShields: false
+  hasBroadHostAccess: boolean
 }
 
 export interface InstalledExtensionRecord {
@@ -35,16 +49,22 @@ export interface InstalledExtensionRecord {
   description: string
   manifestVersion: number
   installPath: string
+  sourcePath?: string
   sourceKind: 'unpacked' | 'package' | 'webstore'
   enabled: boolean
+  pinned: boolean
   permissions: string[]
   hostPermissions: string[]
+  sensitivePermissions: string[]
   hasPopup: boolean
   popupPage?: string
   hasOptionsPage: boolean
   optionsPage?: string
   iconPath?: string
+  iconDataUrl?: string
+  compatibilityBadge: CompatibilityBadge
   compatibilityWarnings: string[]
   installedAt: string
+  updatedAt?: string
   lastError?: string
 }

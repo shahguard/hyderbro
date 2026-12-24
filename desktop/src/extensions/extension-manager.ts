@@ -4,27 +4,41 @@ import type { ResourceManager } from '../browser/resource-manager/resource-manag
 import type { ApprovalGate } from '../security/approval-gate/approval-gate'
 import type { AuditLogger } from '../security/audit/audit-log'
 import { CHROME_API_COMPATIBILITY_MATRIX, parseAndValidateManifest } from './extension-compat'
-import { copyUnpackedExtension, unpackExtensionPackage } from './extension-installer'
-import type { ChromeApiCompatEntry, InstalledExtensionRecord } from './extension-types'
+import {
+  copyUnpackedExtension,
+  readIconDataUrl,
+  unpackExtensionPackage,
+} from './extension-installer'
+import { ExtensionLoader, type ExtensionSessionBridge } from './extension-loader'
+import { analyzeExtensionPermissions } from './extension-permissions'
+import { ExtensionRegistry } from './extension-registry'
+import { ExtensionStorage } from './extension-storage'
+import type {
+  ChromeApiCompatEntry,
+  CompatibilityBadge,
+  ExtensionPermissionSummary,
+  InstalledExtensionRecord,
+} from './extension-types'
+import { applyLocalExtensionUpdate, type ExtensionUpdateCheckResult } from './extension-updater'
 
-export interface ExtensionSessionBridge {
-  loadExtension(dirPath: string): Promise<{ id: string; name: string }>
-  removeExtension(electronExtensionId: string): void
-  getLoadedExtensions(): Array<{ id: string; name: string }>
-}
+export type { ExtensionSessionBridge }
 
 export class ExtensionManager {
-  private readonly records = new Map<string, InstalledExtensionRecord>()
+  private readonly registry = new ExtensionRegistry()
+  private readonly storage: ExtensionStorage
+  private readonly loader: ExtensionLoader
 
   constructor(
     private readonly persistentRootDir: string,
-    private readonly stateFilePath: string,
-    private readonly sessionBridge: ExtensionSessionBridge | null,
+    stateFilePath: string,
+    sessionBridge: ExtensionSessionBridge | null,
     private readonly approvalGate: ApprovalGate,
     private readonly audit?: AuditLogger,
     private readonly resourceManager?: ResourceManager,
   ) {
-    this.loadState()
+    this.storage = new ExtensionStorage(stateFilePath)
+    this.loader = new ExtensionLoader(sessionBridge)
+    this.registry.seed(this.storage.load())
   }
 
   getCompatibilityMatrix(): ChromeApiCompatEntry[] {
@@ -32,23 +46,38 @@ export class ExtensionManager {
   }
 
   listExtensions(): InstalledExtensionRecord[] {
-    return Array.from(this.records.values()).map((r) => ({ ...r }))
+    return this.registry.list()
   }
 
   getLoadedCount(): number {
-    return Array.from(this.records.values()).filter((r) => r.enabled && Boolean(r.electronExtensionId)).length
+    return this.registry.countEnabledLoaded()
+  }
+
+  getResourceSummary(): {
+    loadedCount: number
+    totalCount: number
+    pinnedCount: number
+    mode: string
+  } {
+    const all = this.registry.list()
+    return {
+      loadedCount: this.registry.countEnabledLoaded(),
+      totalCount: all.length,
+      pinnedCount: all.filter((r) => r.pinned).length,
+      mode: this.resourceManager?.getMode() ?? 'balanced',
+    }
   }
 
   async loadEnabledExtensions(): Promise<void> {
-    if (!this.sessionBridge) return
-    for (const rec of this.records.values()) {
+    const all = this.registry.list()
+    for (const rec of all) {
       if (!rec.enabled) continue
+      const target = this.registry.get(rec.id)
+      if (!target) continue
       try {
-        const loaded = await this.sessionBridge.loadExtension(rec.installPath)
-        rec.electronExtensionId = loaded.id
-        rec.lastError = undefined
-      } catch (err) {
-        rec.lastError = err instanceof Error ? err.message : String(err)
+        await this.loader.load(target)
+      } catch {
+        // Error already recorded in target.lastError for recovery/UI visibility
       }
     }
     this.saveState()
@@ -58,9 +87,10 @@ export class ExtensionManager {
     approvalId: string
     manifestName: string
     permissions: string[]
+    sensitivePermissions: string[]
+    compatibilityBadge: CompatibilityBadge
     warnings: string[]
   } {
-    // Validate manifest before requesting approval
     let previewDir = sourcePath
     let tempDir: string | null = null
     if (sourceKind === 'package') {
@@ -71,6 +101,16 @@ export class ExtensionManager {
 
     try {
       const manifest = parseAndValidateManifest(previewDir)
+      const dup = this.registry.findDuplicate(
+        manifest.name,
+        manifest.version,
+        sourceKind === 'unpacked' ? sourcePath : undefined,
+      )
+      if (dup) {
+        throw new Error(`Extension "${manifest.name}" v${manifest.version} is already installed.`)
+      }
+
+      const permSummary = analyzeExtensionPermissions(manifest.permissions, manifest.hostPermissions)
       const req = this.approvalGate.requestApproval({
         kind: 'skill_execute_external',
         summary: `Install Chrome extension "${manifest.name}" v${manifest.version}`,
@@ -80,6 +120,8 @@ export class ExtensionManager {
           version: manifest.version,
           permissions: manifest.permissions,
           hostPermissions: manifest.hostPermissions,
+          sensitivePermissions: permSummary.sensitivePermissions,
+          compatibilityBadge: manifest.compatibilityBadge,
           warnings: manifest.compatibilityWarnings,
         },
       })
@@ -87,6 +129,8 @@ export class ExtensionManager {
         approvalId: req.id,
         manifestName: manifest.name,
         permissions: [...manifest.permissions, ...manifest.hostPermissions],
+        sensitivePermissions: permSummary.sensitivePermissions,
+        compatibilityBadge: manifest.compatibilityBadge,
         warnings: manifest.compatibilityWarnings,
       }
     } finally {
@@ -116,9 +160,21 @@ export class ExtensionManager {
       throw err
     }
 
+    const dup = this.registry.findDuplicate(
+      manifest.name,
+      manifest.version,
+      sourceKind === 'unpacked' ? sourcePath : undefined,
+    )
+    if (dup) {
+      fs.rmSync(installPath, { recursive: true, force: true })
+      throw new Error(`Extension "${manifest.name}" v${manifest.version} is already installed.`)
+    }
+
     const iconPath = manifest.iconRelativePath
       ? path.join(installPath, manifest.iconRelativePath)
       : undefined
+    const resolvedIconPath = iconPath && fs.existsSync(iconPath) ? iconPath : undefined
+    const permSummary = analyzeExtensionPermissions(manifest.permissions, manifest.hostPermissions)
 
     const record: InstalledExtensionRecord = {
       id,
@@ -127,30 +183,32 @@ export class ExtensionManager {
       description: manifest.description,
       manifestVersion: manifest.manifestVersion,
       installPath,
+      sourcePath: sourceKind === 'unpacked' ? sourcePath : undefined,
       sourceKind,
       enabled: true,
+      pinned: false,
       permissions: manifest.permissions,
       hostPermissions: manifest.hostPermissions,
+      sensitivePermissions: permSummary.sensitivePermissions,
       hasPopup: manifest.hasPopup,
       popupPage: manifest.popupPage,
       hasOptionsPage: manifest.hasOptionsPage,
       optionsPage: manifest.optionsPage,
-      iconPath: iconPath && fs.existsSync(iconPath) ? iconPath : undefined,
+      iconPath: resolvedIconPath,
+      iconDataUrl: readIconDataUrl(resolvedIconPath),
+      compatibilityBadge: manifest.compatibilityBadge,
       compatibilityWarnings: manifest.compatibilityWarnings,
       installedAt: new Date().toISOString(),
     }
 
-    if (this.sessionBridge) {
-      try {
-        const loaded = await this.sessionBridge.loadExtension(installPath)
-        record.electronExtensionId = loaded.id
-      } catch (err) {
-        fs.rmSync(installPath, { recursive: true, force: true })
-        throw new Error(`Extension failed to load in Electron: ${err instanceof Error ? err.message : String(err)}`)
-      }
+    try {
+      await this.loader.load(record)
+    } catch (err) {
+      fs.rmSync(installPath, { recursive: true, force: true })
+      throw new Error(`Extension failed to load in Electron: ${err instanceof Error ? err.message : String(err)}`)
     }
 
-    this.records.set(record.id, record)
+    this.registry.set(record)
     this.saveState()
     this.audit?.record({
       actor: 'user',
@@ -164,24 +222,14 @@ export class ExtensionManager {
   }
 
   async setEnabled(id: string, enabled: boolean): Promise<InstalledExtensionRecord> {
-    const rec = this.records.get(id)
+    const rec = this.registry.get(id)
     if (!rec) throw new Error(`Extension not found: ${id}`)
 
-    // Respect ResourceManager mode: in low-memory mode warn/keep disabled if requested
-    if (this.resourceManager && enabled && this.resourceManager.getMode() === 'low-memory') {
-      // Allow user enablement, but never preload disabled ones
-    }
-
     rec.enabled = enabled
-    if (this.sessionBridge) {
-      if (enabled) {
-        const loaded = await this.sessionBridge.loadExtension(rec.installPath)
-        rec.electronExtensionId = loaded.id
-        rec.lastError = undefined
-      } else if (rec.electronExtensionId) {
-        this.sessionBridge.removeExtension(rec.electronExtensionId)
-        rec.electronExtensionId = undefined
-      }
+    if (enabled) {
+      await this.loader.load(rec)
+    } else {
+      this.loader.unload(rec)
     }
 
     this.saveState()
@@ -195,31 +243,63 @@ export class ExtensionManager {
     return { ...rec }
   }
 
-  async reloadExtension(id: string): Promise<InstalledExtensionRecord> {
-    const rec = this.records.get(id)
+  setPinned(id: string, pinned: boolean): InstalledExtensionRecord {
+    const rec = this.registry.get(id)
     if (!rec) throw new Error(`Extension not found: ${id}`)
-    if (this.sessionBridge && rec.enabled) {
-      if (rec.electronExtensionId) {
-        this.sessionBridge.removeExtension(rec.electronExtensionId)
-      }
-      const loaded = await this.sessionBridge.loadExtension(rec.installPath)
-      rec.electronExtensionId = loaded.id
-      rec.lastError = undefined
+    rec.pinned = pinned
+    this.saveState()
+    return { ...rec }
+  }
+
+  getExtensionPermissions(id: string): ExtensionPermissionSummary {
+    const rec = this.registry.get(id)
+    if (!rec) throw new Error(`Extension not found: ${id}`)
+    return analyzeExtensionPermissions(rec.permissions, rec.hostPermissions)
+  }
+
+  async reloadExtension(id: string): Promise<InstalledExtensionRecord> {
+    const rec = this.registry.get(id)
+    if (!rec) throw new Error(`Extension not found: ${id}`)
+    if (rec.enabled) {
+      await this.loader.reload(rec)
       this.saveState()
     }
     return { ...rec }
   }
 
-  removeExtension(id: string): boolean {
-    const rec = this.records.get(id)
-    if (!rec) return false
-    if (this.sessionBridge && rec.electronExtensionId) {
-      this.sessionBridge.removeExtension(rec.electronExtensionId)
+  async updateExtension(
+    id: string,
+    allowPermissionEscalation = false,
+  ): Promise<ExtensionUpdateCheckResult & { record: InstalledExtensionRecord }> {
+    const rec = this.registry.get(id)
+    if (!rec) throw new Error(`Extension not found: ${id}`)
+    const res = applyLocalExtensionUpdate(rec, allowPermissionEscalation)
+    if (res.updated) {
+      rec.iconDataUrl = readIconDataUrl(rec.iconPath)
+      if (rec.enabled) {
+        await this.loader.reload(rec)
+      }
+      this.saveState()
+      this.audit?.record({
+        actor: 'user',
+        action: 'extension.updated',
+        target: rec.name,
+        outcome: 'succeeded',
+        severity: 'info',
+        details: { version: rec.version },
+      })
     }
+    return { ...res, record: { ...rec } }
+  }
+
+  removeExtension(id: string): boolean {
+    const rec = this.registry.get(id)
+    if (!rec) return false
+    this.loader.unload(rec)
     if (fs.existsSync(rec.installPath)) {
       fs.rmSync(rec.installPath, { recursive: true, force: true })
     }
-    this.records.delete(id)
+    this.registry.delete(id)
     this.saveState()
     this.audit?.record({
       actor: 'user',
@@ -231,26 +311,7 @@ export class ExtensionManager {
     return true
   }
 
-  private loadState(): void {
-    if (!fs.existsSync(this.stateFilePath)) return
-    try {
-      const arr = JSON.parse(fs.readFileSync(this.stateFilePath, 'utf8')) as InstalledExtensionRecord[]
-      if (Array.isArray(arr)) {
-        for (const rec of arr) {
-          this.records.set(rec.id, rec)
-        }
-      }
-    } catch {
-      // Ignore corrupt state
-    }
-  }
-
   private saveState(): void {
-    try {
-      fs.mkdirSync(path.dirname(this.stateFilePath), { recursive: true })
-      fs.writeFileSync(this.stateFilePath, JSON.stringify(Array.from(this.records.values()), null, 2), 'utf8')
-    } catch {
-      // Non-fatal
-    }
+    this.storage.save(this.registry.list())
   }
 }

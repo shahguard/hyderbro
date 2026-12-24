@@ -663,6 +663,18 @@ function registerIpc() {
     assertTrustedSender(e)
     return extensionManager?.removeExtension(id) ?? false
   })
+  ipcMain.handle('extensions:pin', (e, id: string, pinned: boolean) => {
+    assertTrustedSender(e)
+    return extensionManager?.setPinned(id, Boolean(pinned))
+  })
+  ipcMain.handle('extensions:update', async (e, id: string, allowEscalation?: boolean) => {
+    assertTrustedSender(e)
+    return extensionManager?.updateExtension(id, Boolean(allowEscalation))
+  })
+  ipcMain.handle('extensions:resource-summary', (e) => {
+    assertTrustedSender(e)
+    return extensionManager?.getResourceSummary() ?? { loadedCount: 0, totalCount: 0, pinnedCount: 0, mode: 'balanced' }
+  })
   if (settingsService && profileManager) {
     registerSettingsIpc(ipcMain, assertTrustedSender, {
       service: settingsService,
