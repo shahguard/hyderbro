@@ -145,12 +145,26 @@ export function solveQuantumSwapKKT(input: {
       else hi = mid
     }
     const lambda = (lo + hi) / 2
-    const dxs = poolSubset.map((p) => solvePoolDxForLambda(p, lambda, (p.riskCapFraction ?? 1) * input.amountIn))
-    // Normalize minor floating drift
-    const totalDx = dxs.reduce((a, b) => a + b, 0)
-    if (totalDx > 0) {
-      const scale = input.amountIn / totalDx
-      for (let i = 0; i < dxs.length; i++) dxs[i] *= scale
+    const caps = poolSubset.map((p) => (p.riskCapFraction ?? 1) * input.amountIn)
+    const dxs = poolSubset.map((p, i) => solvePoolDxForLambda(p, lambda, caps[i]))
+    // Project residual onto pools with remaining risk-cap headroom without violating caps
+    let residual = input.amountIn - dxs.reduce((a, b) => a + b, 0)
+    if (Math.abs(residual) > 1e-9) {
+      if (residual > 0) {
+        for (let i = 0; i < dxs.length && residual > 1e-9; i++) {
+          const headroom = Math.max(0, caps[i] - dxs[i])
+          const add = Math.min(headroom, residual)
+          dxs[i] += add
+          residual -= add
+        }
+      } else {
+        let excess = -residual
+        for (let i = 0; i < dxs.length && excess > 1e-9; i++) {
+          const sub = Math.min(dxs[i], excess)
+          dxs[i] -= sub
+          excess -= sub
+        }
+      }
     }
     let grossOut = 0
     let gas = 0
@@ -163,13 +177,14 @@ export function solveQuantumSwapKKT(input: {
     return { dxs, lambda, grossOut, netOut: grossOut - gas }
   }
 
-  const fullSplit = kktSplit(eligible)
+  const sortedPools = [...eligible].sort((a, b) => ammMarginalOutput(b, 0) - ammMarginalOutput(a, 0))
+  const fullSplit = kktSplit(sortedPools)
 
   // 3. Gas-aware pruning: drop pools whose allocated share is negligible or hurts net output
-  let bestSubset = [...eligible].sort((a, b) => ammMarginalOutput(b, 0) - ammMarginalOutput(a, 0))
+  let bestSubset = sortedPools
   let bestResult = fullSplit
-  for (let k = 1; k <= bestSubset.length; k++) {
-    const sub = bestSubset.slice(0, k)
+  for (let k = 1; k < sortedPools.length; k++) {
+    const sub = sortedPools.slice(0, k)
     const subCap = sub.reduce((s, p) => s + (p.riskCapFraction ?? 1), 0)
     if (subCap < 0.9999) continue
     const cand = kktSplit(sub)

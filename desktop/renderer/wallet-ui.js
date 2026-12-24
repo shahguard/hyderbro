@@ -179,7 +179,11 @@
             return;
           }
           const splits = q.allocations.map((a) => '<div class="list-row"><span>' + a.dex + '</span><span><strong>' + a.sharePercent + '%</strong> (' + a.amountIn + ' ETH → ' + a.expectedOut + ' USDC, impact ' + a.priceImpactPercent + '%)</span></div>').join('');
+          const safetyBanner = q.canExecuteOnChain
+            ? '<div class="badge ok">Router verified: ' + q.routerAddress + '</div>'
+            : '<div style="color:#fbbf24;font-size:12px;padding:6px 8px;border:1px solid #92400e;border-radius:6px;margin-bottom:6px;">Swap Execution Disabled: ' + (q.executionDisabledReason || 'No verified on-chain router deployed.') + '</div>';
           outBox.innerHTML =
+            safetyBanner +
             '<div class="list-row"><div><strong>Estimated Output:</strong> ' + q.estimatedOut + ' USDC<div style="color:var(--muted);font-size:11px;">Min received: ' + q.minimumReceived + ' USDC | Impact: ' + q.priceImpactPercent + '% | Gas: ' + q.totalGasCostOutToken + ' USDC</div></div><span class="badge">λ = ' + q.shadowPriceLambda + ' | Entropy ' + q.fragmentationScore + '</span></div>' +
             '<div class="list-row"><span>Direct Best: ' + q.comparison.directBestOut + ' USDC</span><span>Multi-pool: ' + q.comparison.multiPoolUnconstrainedOut + ' USDC</span><span>Gas-Aware Net: <strong>' + q.comparison.gasAwareOptimalNetOut + ' USDC</strong></span></div>' +
             splits;

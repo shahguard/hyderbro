@@ -43,4 +43,9 @@ export interface QuantumSwapQuote {
   allocations: PoolAllocation[]
   comparison: QuantumSwapRouteComparison
   assumptions: string[]
+  quotedAtMs?: number
+  expiresAtMs?: number
+  routerAddress?: string
+  canExecuteOnChain?: boolean
+  executionDisabledReason?: string
 }

@@ -15,9 +15,12 @@ export interface VaultPayload {
   importedKeys: Record<string, string> // address -> privateKey (only in memory while unlocked)
 }
 
+const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 } as const
+
 /**
  * Non-custodial AES-256-GCM + scrypt KeyVault.
- * Never persists plaintext keys or seed phrases; clears in-memory secrets on lock().
+ * Never persists plaintext keys or seed phrases.
+ * Note: Buffer.fill(0) in JavaScript/V8 is best-effort cleanup and is NOT guaranteed secure erasure.
  */
 export class KeyVault {
   private unlockedPayload: VaultPayload | null = null
@@ -39,7 +42,7 @@ export class KeyVault {
       throw new Error('Wallet password must be at least 8 characters.')
     }
     const salt = crypto.randomBytes(16)
-    const key = crypto.scryptSync(password, salt, 32)
+    const key = crypto.scryptSync(password, salt, 32, SCRYPT_OPTIONS)
     this.derivedKey = key
     this.unlockedPayload = {
       mnemonic: payload.mnemonic,
@@ -54,7 +57,7 @@ export class KeyVault {
     }
     const raw = JSON.parse(fs.readFileSync(this.vaultFilePath, 'utf8')) as EncryptedVaultFile
     const salt = Buffer.from(raw.saltHex, 'hex')
-    const key = crypto.scryptSync(password, salt, 32)
+    const key = crypto.scryptSync(password, salt, 32, SCRYPT_OPTIONS)
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(raw.ivHex, 'hex'))
     decipher.setAuthTag(Buffer.from(raw.tagHex, 'hex'))
     try {
