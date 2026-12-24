@@ -4,7 +4,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
 const { BookmarkManager } = require('../dist/browser/bookmarks/bookmark-manager.js')
 const { HomeSettingsStore } = require('../dist/browser/home/home-store.js')
