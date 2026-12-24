@@ -260,9 +260,13 @@ export class BrowserSessionManager {
       tab.snapshot.canGoForward = wc.navigationHistory.canGoForward()
       this.historyStore?.recordVisit(tab.snapshot.url, tab.snapshot.title)
       if (this.shieldsManager) {
-        const { css } = this.shieldsManager.getCosmeticCssForSite(tab.snapshot.url)
+        const { css, injectedScript } = this.shieldsManager.getCosmeticResourcesForPage(tab.snapshot.url)
         if (css) {
           void wc.insertCSS(css).catch(() => {})
+        }
+        if (injectedScript && injectedScript.trim()) {
+          // Run adblock-rust scriptlet in isolated webpage world without Node/Electron APIs
+          void wc.executeJavaScript(`(function(){ try { ${injectedScript} } catch(_) {} })();`, false).catch(() => {})
         }
       }
       if (this.recorder?.isRecording() && !this.recorder.isPaused() && tab.id === this.activeTabId) {

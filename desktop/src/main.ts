@@ -124,7 +124,8 @@ function createWindow() {
     const mapType = (rt: string): ResourceKind => {
       if (rt === 'mainFrame') return 'document'
       if (rt === 'subFrame') return 'subdocument'
-      if (rt === 'script' || rt === 'image' || rt === 'stylesheet' || rt === 'xhr') return rt
+      if (rt === 'script' || rt === 'image' || rt === 'stylesheet' || rt === 'xhr' || rt === 'font' || rt === 'media' || rt === 'ping') return rt
+      if (rt === 'webSocket') return 'websocket'
       return 'other'
     }
     const res = shieldsManager.evaluateNetworkRequest({
@@ -132,6 +133,10 @@ function createWindow() {
       requestUrl: details.url,
       resourceType: mapType(details.resourceType),
     })
+    if (res.redirectURL) {
+      callback({ redirectURL: res.redirectURL })
+      return
+    }
     callback({ cancel: res.cancel })
   })
 
@@ -742,6 +747,14 @@ function registerIpc() {
     assertTrustedSender(e)
     return shieldsManager?.sitePermissions.removeRule(id) ?? false
   })
+  ipcMain.handle('shields:rust-stats', (e) => {
+    assertTrustedSender(e)
+    return {
+      active: shieldsManager?.engine.isRustActive() ?? false,
+      crateVersion: '0.13.11',
+      stats: shieldsManager?.engine.getRustStats() ?? null,
+    }
+  })
 }
 
 app.whenReady().then(() => {
@@ -755,6 +768,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   void skillRuntimeManager?.shutdown()
   sessionManager?.destroyAll()
+  shieldsManager?.dispose()
   void auditLogger.shutdown()
 })
 

@@ -8,6 +8,10 @@ export type ResourceKind =
   | 'image'
   | 'stylesheet'
   | 'xhr'
+  | 'font'
+  | 'media'
+  | 'ping'
+  | 'websocket'
   | 'subdocument'
   | 'other'
 

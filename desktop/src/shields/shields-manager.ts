@@ -51,7 +51,7 @@ export class ShieldsManager {
     siteUrl: string
     requestUrl: string
     resourceType: ResourceKind
-  }): { cancel: boolean; matchedRule: string | null } {
+  }): { cancel: boolean; redirectURL?: string; matchedRule: string | null } {
     const siteHost = extractHost(input.siteUrl)
     const requestHost = extractHost(input.requestUrl)
     if (!requestHost || requestHost === 'localhost' || requestHost === '127.0.0.1') {
@@ -60,6 +60,7 @@ export class ShieldsManager {
 
     const res = this.engine.evaluateRequest({
       siteHost: siteHost || requestHost,
+      sourceUrl: input.siteUrl,
       requestUrl: input.requestUrl,
       requestHost,
       resourceType: input.resourceType,
@@ -79,6 +80,13 @@ export class ShieldsManager {
 
     if (res.decision === 'block') {
       this.stats.recordBlocked(siteHost || requestHost, res.category)
+      if (res.redirectUrl) {
+        return {
+          cancel: false,
+          redirectURL: res.redirectUrl,
+          matchedRule: res.matchedRule,
+        }
+      }
       return { cancel: true, matchedRule: res.matchedRule }
     }
 
@@ -86,13 +94,27 @@ export class ShieldsManager {
   }
 
   getCosmeticCssForSite(siteUrl: string): { css: string; ruleCount: number } {
+    const res = this.getCosmeticResourcesForPage(siteUrl)
+    return { css: res.css, ruleCount: res.ruleCount }
+  }
+
+  getCosmeticResourcesForPage(siteUrl: string): {
+    css: string
+    ruleCount: number
+    injectedScript: string
+    exceptions: string[]
+  } {
     const siteHost = extractHost(siteUrl)
-    if (!siteHost) return { css: '', ruleCount: 0 }
-    const res = this.engine.buildCosmeticCss(siteHost)
+    if (!siteHost) return { css: '', ruleCount: 0, injectedScript: '', exceptions: [] }
+    const res = this.engine.buildCosmeticCss(siteHost, siteUrl)
     if (res.ruleCount > 0) {
       this.stats.recordCosmeticApplied(siteHost, res.ruleCount)
     }
     return res
+  }
+
+  dispose(): void {
+    this.engine.dispose()
   }
 
   setGlobalEnabled(enabled: boolean): void {
@@ -150,6 +172,11 @@ export class ShieldsManager {
       level: this.policy.getLevel(),
       stats: this.stats.getSiteStats(host),
       ruleCounts: this.engine.getRuleCounts(),
+      rustEngine: {
+        active: this.engine.isRustActive(),
+        crateVersion: '0.13.11',
+        stats: this.engine.getRustStats(),
+      },
       resourceMode: this.resourceManager?.getMode() ?? 'balanced',
     }
   }
