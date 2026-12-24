@@ -229,10 +229,14 @@
     // 4. SHIELDS
     if (catId === 'shields') {
       const stats = await api.getShieldsStats();
+      const rustInfo = api.getShieldsRustStats ? await api.getShieldsRustStats() : null;
       const lists = await api.listShieldsFilterLists();
       const customRules = await api.listShieldsCustomRules();
       const { wrap, card } = makeCard('GlassFlow Shields (Ad & Tracker Blocker)');
-      rowControl(card, 'Shields enabled', 'Real blocked requests this session: ' + stats.blockedRequests, toggleCtrl(st.shields.enabled, async (v) => {
+      const engineLabel = rustInfo?.active
+        ? 'Native Brave adblock-rust v' + rustInfo.crateVersion + ' (' + (rustInfo.stats?.ruleCount ?? 0) + ' rules, ' + ((rustInfo.stats?.avgCheckMicros ?? 0).toFixed(1)) + ' µs/req)'
+        : 'TypeScript fallback engine';
+      rowControl(card, 'Shields enabled', engineLabel + ' | Blocked: ' + stats.blockedRequests, toggleCtrl(st.shields.enabled, async (v) => {
         await api.setShieldsGlobal(v);
         void savePatch({ shields: { enabled: v } });
       }));

@@ -1,0 +1,17 @@
+GLASSFLOW BROWSER — THIRD-PARTY SOFTWARE NOTICES AND LICENCES
+
+1. brave/adblock-rust (crate: adblock v0.13.11)
+   Repository: https://github.com/brave/adblock-rust
+   License: Mozilla Public License Version 2.0 (MPL-2.0)
+   Copyright (c) Brave Software, Inc. and contributors.
+
+   MPL-2.0 Notice:
+   This Source Code Form is subject to the terms of the Mozilla Public
+   License, v. 2.0. If a copy of the MPL was not distributed with this
+   file, You can obtain one at https://mozilla.org/MPL/2.0/.
+   Source code for the GlassFlow native adblock wrapper is maintained in:
+   desktop/native/glassflow-adblock/
+
+2. napi-rs (napi v2.16.17, napi-derive v2.16.13, napi-sys v2.4.0)
+   Repository: https://github.com/napi-rs/napi-rs
+   License: MIT

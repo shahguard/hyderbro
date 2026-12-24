@@ -733,6 +733,13 @@
           statsRow.innerHTML = '<div><strong>' + sum.stats.totalBlocked + '</strong> blocked requests</div><div>Ads: <strong>' + sum.stats.adsBlocked + '</strong> | Trackers: <strong>' + sum.stats.trackersBlocked + '</strong> | Cosmetic: <strong>' + sum.stats.cosmeticRulesApplied + '</strong></div>';
           body.appendChild(statsRow);
 
+          const rustRow = document.createElement('div');
+          rustRow.className = 'list-row';
+          const rustActive = Boolean(sum.rustEngine?.active);
+          const avgUs = sum.rustEngine?.stats?.avgCheckMicros ? sum.rustEngine.stats.avgCheckMicros.toFixed(1) + ' µs avg' : 'ready';
+          rustRow.innerHTML = '<div>Engine: <strong>' + (rustActive ? 'Brave adblock-rust v' + (sum.rustEngine.crateVersion || '0.13.11') : 'TypeScript fallback') + '</strong></div><div style="color:var(--muted)">' + (sum.ruleCounts?.networkRules ?? 0) + ' rules | ' + avgUs + '</div>';
+          body.appendChild(rustRow);
+
           const lvlRow = document.createElement('div');
           lvlRow.className = 'list-row';
           lvlRow.innerHTML = '<span>Protection level</span>';

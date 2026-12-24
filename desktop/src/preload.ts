@@ -123,6 +123,7 @@ const ALLOWED_CHANNELS = new Set([
   'shields:inspector-list',
   'shields:firewall-add',
   'shields:firewall-remove',
+  'shields:rust-stats',
 ])
 
 function safeInvoke(channel: string, ...args: unknown[]) {
@@ -278,6 +279,7 @@ contextBridge.exposeInMainWorld('aiBrowser', {
   listShieldsInspector: (siteHost?: string) => safeInvoke('shields:inspector-list', siteHost),
   addShieldsFirewallRule: (input: Record<string, unknown>) => safeInvoke('shields:firewall-add', input),
   removeShieldsFirewallRule: (id: string) => safeInvoke('shields:firewall-remove', id),
+  getShieldsRustStats: () => safeInvoke('shields:rust-stats'),
   onStateChange: (cb: (state: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: unknown) => cb(state)
     ipcRenderer.on('browser:state', listener)
