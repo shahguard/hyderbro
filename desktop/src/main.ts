@@ -278,6 +278,7 @@ function createWindow() {
       sessionManager?.createTab('glassflow://settings')
     })
   }
+  registerIpc()
 
   mainWindow.on('closed', () => {
     sessionManager?.destroyAll()
@@ -286,7 +287,10 @@ function createWindow() {
   })
 }
 
+let ipcRegistered = false
 function registerIpc() {
+  if (ipcRegistered) return
+  ipcRegistered = true
   ipcMain.handle('browser:get-state', (e) => {
     assertTrustedSender(e)
     return sessionManager?.getState() ?? { activeTabId: null, visible: false, tabs: [] }
@@ -999,7 +1003,6 @@ function registerIpc() {
 }
 
 app.whenReady().then(() => {
-  registerIpc()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
