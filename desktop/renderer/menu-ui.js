@@ -97,54 +97,9 @@
   }
 
   window.showDownloadsModal = async function showDownloadsModal() {
-    if (typeof window.openModal !== 'function') return;
-    window.openModal('Downloads Manager', async (body) => {
-      const top = document.createElement('div');
-      top.style.cssText = 'display:flex;gap:8px;justify-content:space-between;align-items:center;';
-      const lbl = document.createElement('span');
-      lbl.style.color = 'var(--muted)';
-      lbl.textContent = 'Ongoing, pending approval, and completed downloads';
-      const dirBtn = document.createElement('button');
-      dirBtn.textContent = 'Download Folder';
-      dirBtn.onclick = () => void api.chooseDownloadDirectory?.();
-      top.appendChild(lbl); top.appendChild(dirBtn);
-      body.appendChild(top);
-
-      const list = (await api.listDownloads?.()) || [];
-      if (list.length === 0) {
-        const empty = document.createElement('div');
-        empty.style.color = 'var(--muted)';
-        empty.textContent = 'No downloads in this session yet.';
-        body.appendChild(empty);
-        return;
-      }
-
-      list.forEach((d) => {
-        const row = document.createElement('div');
-        row.className = 'list-row';
-        const pct = d.totalBytes > 0 ? Math.round((d.receivedBytes / d.totalBytes) * 100) + '%' : '';
-        const stText = d.status || d.state || 'unknown'
-        row.innerHTML =
-          '<div><strong>' + d.fileName + '</strong> <span class="badge">' + stText + (pct ? ' ' + pct : '') + '</span><div style="color:var(--muted);font-size:11px;">' + (d.savePath || d.url) + '</div></div>';
-        const acts = document.createElement('div');
-        acts.style.cssText = 'display:flex;gap:4px;';
-        if (stText === 'pending_approval') {
-          const ap = document.createElement('button'); ap.className = 'primary'; ap.textContent = 'Allow';
-          ap.onclick = async () => { await api.approveDownload(d.id); window.closeModal(); void window.showDownloadsModal(); };
-          const cn = document.createElement('button'); cn.className = 'danger'; cn.textContent = 'Cancel';
-          cn.onclick = async () => { await api.cancelDownload(d.id); window.closeModal(); void window.showDownloadsModal(); };
-          acts.appendChild(ap); acts.appendChild(cn);
-        } else if (stText === 'completed' && d.savePath) {
-          const op = document.createElement('button'); op.textContent = 'Open';
-          op.onclick = () => void api.openDownloadFile(d.savePath);
-          const fd = document.createElement('button'); fd.textContent = 'Folder';
-          fd.onclick = () => void api.showDownloadInFolder(d.savePath);
-          acts.appendChild(op); acts.appendChild(fd);
-        }
-        row.appendChild(acts);
-        body.appendChild(row);
-      });
-    });
+    if (typeof window.openDownloadsTab === 'function') {
+      await window.openDownloadsTab();
+    }
   };
 
   async function renderMenu() {

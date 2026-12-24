@@ -113,6 +113,14 @@ const ALLOWED_CHANNELS = new Set([
   'autofill:delete-password',
   'about:diagnostics',
   'downloads:choose-dir',
+  'downloads:get-dir',
+  'downloads:add-url',
+  'downloads:pause',
+  'downloads:resume',
+  'downloads:pause-all',
+  'downloads:resume-all',
+  'downloads:remove',
+  'downloads:clear-completed',
   'downloads:open-file',
   'downloads:show-in-folder',
   'menu:new-window',
@@ -310,8 +318,26 @@ contextBridge.exposeInMainWorld('aiBrowser', {
   deletePassword: (id: string) => safeInvoke('autofill:delete-password', id),
   getDiagnostics: () => safeInvoke('about:diagnostics'),
   chooseDownloadDirectory: () => safeInvoke('downloads:choose-dir'),
+  getDownloadDirectory: () => safeInvoke('downloads:get-dir'),
+  addDownloadUrl: (url: string) => safeInvoke('downloads:add-url', url),
+  pauseDownload: (id: string) => safeInvoke('downloads:pause', id),
+  resumeDownload: (id: string) => safeInvoke('downloads:resume', id),
+  pauseAllDownloads: () => safeInvoke('downloads:pause-all'),
+  resumeAllDownloads: () => safeInvoke('downloads:resume-all'),
+  removeDownload: (id: string) => safeInvoke('downloads:remove', id),
+  clearCompletedDownloads: () => safeInvoke('downloads:clear-completed'),
   openDownloadFile: (filePath: string) => safeInvoke('downloads:open-file', filePath),
   showDownloadInFolder: (filePath: string) => safeInvoke('downloads:show-in-folder', filePath),
+  onDownloads: (cb: (records: unknown[]) => void) => {
+    const listener = (_e: unknown, records: unknown[]) => cb(records)
+    ipcRenderer.on('browser:downloads', listener)
+    return () => ipcRenderer.removeListener('browser:downloads', listener)
+  },
+  onDownloadStarted: (cb: (record: unknown) => void) => {
+    const listener = (_e: unknown, record: unknown) => cb(record)
+    ipcRenderer.on('browser:download-started', listener)
+    return () => ipcRenderer.removeListener('browser:download-started', listener)
+  },
   newBrowserWindow: () => safeInvoke('menu:new-window'),
   newPrivateWindow: () => safeInvoke('menu:new-private-window'),
   toggleFullscreen: () => safeInvoke('menu:fullscreen'),

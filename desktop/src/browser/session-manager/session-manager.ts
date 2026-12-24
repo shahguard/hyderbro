@@ -28,6 +28,7 @@ export interface TabSnapshot {
   suspended: boolean
   isHome: boolean
   isSettings?: boolean
+  isDownloads?: boolean
 }
 
 export interface ViewportBounds {
@@ -138,11 +139,12 @@ export class BrowserSessionManager {
     this.historyStore = historyStore ?? null
     this.shieldsManager = shieldsManager ?? null
     const defaultDir = app.getPath('downloads') || path.join(process.cwd(), 'downloads')
+    const historyPath = path.join(app.getPath('userData'), 'downloads-history.json')
     this.downloadManager = new DownloadManager(defaultDir, (records) => {
       if (!this.win.isDestroyed()) {
         this.win.webContents.send('browser:downloads', records)
       }
-    })
+    }, historyPath)
     this.applyResourcePolicy()
     this.attachSessionDownloadHandler()
     this.resourceTimer = setInterval(() => {
@@ -172,8 +174,11 @@ export class BrowserSessionManager {
           break
         }
       }
-      // Asynchronous approval flow: pauses immediately and notifies renderer
-      this.downloadManager.handleWillDownload(item, sourceTabId)
+      // Asynchronous approval flow: pauses immediately and notifies renderer + opens Downloads tab
+      const rec = this.downloadManager.handleWillDownload(item, sourceTabId)
+      if (!this.win.isDestroyed()) {
+        this.win.webContents.send('browser:download-started', rec)
+      }
     })
   }
 
@@ -214,6 +219,7 @@ export class BrowserSessionManager {
         id === this.activeTabId &&
         !tab.snapshot.isHome &&
         !tab.snapshot.isSettings &&
+        !tab.snapshot.isDownloads &&
         this.bounds.width > 0 &&
         this.bounds.height > 0
       tab.view.setVisible(shouldShow)
@@ -408,11 +414,12 @@ export class BrowserSessionManager {
 
     const isHome = validated.url === 'glassflow://home'
     const isSettings = validated.url === 'glassflow://settings'
-    const isInternal = isHome || isSettings
+    const isDownloads = validated.url === 'glassflow://downloads'
+    const isInternal = isHome || isSettings || isDownloads
     const id = crypto.randomUUID()
     const snapshot: TabSnapshot = {
       id,
-      title: isSettings ? 'Settings' : isHome ? 'New Tab' : 'Loading...',
+      title: isSettings ? 'Settings' : isDownloads ? 'Downloads' : isHome ? 'New Tab' : 'Loading...',
       url: validated.url,
       favicon: null,
       isLoading: !isInternal,
@@ -423,6 +430,7 @@ export class BrowserSessionManager {
       suspended: false,
       isHome,
       isSettings,
+      isDownloads,
     }
 
     const tab: ManagedTab = {
@@ -483,7 +491,7 @@ export class BrowserSessionManager {
   restoreTab(tabId: string): { ok: boolean } {
     const tab = this.tabs.get(tabId)
     if (!tab) return { ok: false }
-    if (tab.snapshot.isHome || tab.snapshot.isSettings) {
+    if (tab.snapshot.isHome || tab.snapshot.isSettings || tab.snapshot.isDownloads) {
       tab.snapshot.suspended = false
       tab.snapshot.isLoading = false
       this.syncLayout()
@@ -537,10 +545,19 @@ export class BrowserSessionManager {
     tab.snapshot.url = validated.url
     this.observer.invalidateTab(tabId)
 
-    if (validated.url === 'glassflow://home' || validated.url === 'glassflow://settings') {
+    if (
+      validated.url === 'glassflow://home' ||
+      validated.url === 'glassflow://settings' ||
+      validated.url === 'glassflow://downloads'
+    ) {
       tab.snapshot.isHome = validated.url === 'glassflow://home'
       tab.snapshot.isSettings = validated.url === 'glassflow://settings'
-      tab.snapshot.title = tab.snapshot.isSettings ? 'Settings' : 'New Tab'
+      tab.snapshot.isDownloads = validated.url === 'glassflow://downloads'
+      tab.snapshot.title = tab.snapshot.isSettings
+        ? 'Settings'
+        : tab.snapshot.isDownloads
+          ? 'Downloads'
+          : 'New Tab'
       tab.snapshot.isLoading = false
       this.syncLayout()
       this.emitState()
@@ -549,6 +566,7 @@ export class BrowserSessionManager {
 
     tab.snapshot.isHome = false
     tab.snapshot.isSettings = false
+    tab.snapshot.isDownloads = false
     if (tab.snapshot.suspended || !tab.view) {
       this.restoreTab(tabId)
     } else {

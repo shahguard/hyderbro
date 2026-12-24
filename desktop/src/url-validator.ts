@@ -9,7 +9,11 @@ export function validateNavigationUrl(
   }
 
   const lowerTrimmed = trimmed.toLowerCase()
-  if (lowerTrimmed === 'glassflow://home' || lowerTrimmed === 'glassflow://settings') {
+  if (
+    lowerTrimmed === 'glassflow://home' ||
+    lowerTrimmed === 'glassflow://settings' ||
+    lowerTrimmed === 'glassflow://downloads'
+  ) {
     return { ok: true, url: lowerTrimmed }
   }
 

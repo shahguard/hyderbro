@@ -28,6 +28,7 @@ import { AuditLogger } from './security/audit/audit-log'
 import { PermissionManager } from './security/permissions/permissions'
 import { SecretVault } from './security/secret-vault/secret-vault'
 import { WorkflowRecorder, type RecordedWorkflow } from './skills/recorder/recorder'
+import { isLocalPrivilegedUrl, validateNavigationUrl } from './url-validator'
 import { SkillRuntimeManager } from './skills/runtime/skill-runtime-manager'
 import { QuantumSwapService } from './wallet/quantumswap/quantumswap-service'
 import { registerWalletIpc } from './wallet/wallet-ipc'
@@ -850,7 +851,45 @@ function registerIpc() {
     const updated = settingsService.update({
       downloads: { ...settingsService.getAll().downloads, defaultDir: dir },
     })
+    sessionManager?.downloadManager.setDefaultDownloadDir(dir)
     return { ok: true, dir, state: updated.state }
+  })
+  ipcMain.handle('downloads:get-dir', (e) => {
+    assertTrustedSender(e)
+    return sessionManager?.downloadManager.getDefaultDownloadDir() ?? app.getPath('downloads')
+  })
+  ipcMain.handle('downloads:add-url', (e, rawUrl: string) => {
+    assertTrustedSender(e)
+    const check = validateNavigationUrl(rawUrl)
+    if (!check.ok || isLocalPrivilegedUrl(check.url)) {
+      return { ok: false, error: check.ok ? 'Blocked local URL' : check.error }
+    }
+    session.fromPartition(AI_BROWSER_PARTITION).downloadURL(check.url)
+    return { ok: true, url: check.url }
+  })
+  ipcMain.handle('downloads:pause', (e, id: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.downloadManager.pauseDownload(id)
+  })
+  ipcMain.handle('downloads:resume', (e, id: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.downloadManager.resumeDownload(id)
+  })
+  ipcMain.handle('downloads:pause-all', (e) => {
+    assertTrustedSender(e)
+    return sessionManager?.downloadManager.pauseAll() ?? 0
+  })
+  ipcMain.handle('downloads:resume-all', (e) => {
+    assertTrustedSender(e)
+    return sessionManager?.downloadManager.resumeAll() ?? 0
+  })
+  ipcMain.handle('downloads:remove', (e, id: string) => {
+    assertTrustedSender(e)
+    return sessionManager?.downloadManager.removeDownload(id) ?? false
+  })
+  ipcMain.handle('downloads:clear-completed', (e) => {
+    assertTrustedSender(e)
+    return sessionManager?.downloadManager.clearCompleted() ?? 0
   })
   ipcMain.handle('downloads:open-file', async (e, filePath: string) => {
     assertTrustedSender(e)

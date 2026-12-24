@@ -235,6 +235,42 @@
             <div class="settings-content-wrap" id="settings-content"></div>
           </div>
         </div>
+
+        <!-- FULL-TAB DOWNLOAD MANAGER (MDM-style, shown when active tab is glassflow://downloads) -->
+        <div id="downloads-view" style="position:absolute;inset:0;display:none;background:#17191c;color:#e6e8eb;">
+          <nav class="settings-nav" id="mdm-nav">
+            <div class="settings-nav-title">Mister Download Manager</div>
+          </nav>
+          <div style="flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #2d3138;background:#141619;">
+              <button id="mdm-add-url-btn" class="primary">+ Add URL</button>
+              <button id="mdm-pause-all-btn">⏸ Pause All</button>
+              <button id="mdm-resume-all-btn">▶ Resume All</button>
+              <button id="mdm-clear-btn">🧹 Clear Completed</button>
+              <button id="mdm-folder-btn">📁 Download Folder</button>
+              <span id="mdm-dir-label" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+              <input id="mdm-search-input" type="text" placeholder="Filter downloads..." style="width:200px;padding:6px 10px;border-radius:6px;border:1px solid #2d3138;background:#1f2329;color:#e6e8eb;" />
+            </div>
+            <div style="flex:1;overflow:auto;padding:12px 16px;">
+              <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                <thead>
+                  <tr style="text-align:left;border-bottom:1px solid #2d3138;color:var(--muted);font-size:12px;">
+                    <th style="padding:8px;">File Name</th>
+                    <th style="padding:8px;">Category</th>
+                    <th style="padding:8px;">Size</th>
+                    <th style="padding:8px;">Progress</th>
+                    <th style="padding:8px;">Speed</th>
+                    <th style="padding:8px;">ETA</th>
+                    <th style="padding:8px;">Status</th>
+                    <th style="padding:8px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="mdm-tbody"></tbody>
+              </table>
+            </div>
+            <div id="mdm-statusbar" style="padding:8px 16px;border-top:1px solid #2d3138;background:#141619;font-size:12px;color:var(--muted);">Ready</div>
+          </div>
+        </div>
       </div>
 
       <div id="sidebar-resizer"></div>
@@ -907,10 +943,15 @@
           homeView.style.display = active.isHome ? 'flex' : 'none';
           const settingsViewEl = document.getElementById('settings-view');
           settingsViewEl.style.display = active.isSettings ? 'flex' : 'none';
+          const downloadsViewEl = document.getElementById('downloads-view');
+          if (downloadsViewEl) downloadsViewEl.style.display = active.isDownloads ? 'flex' : 'none';
           if (active.isSettings && typeof window.renderSettingsCenter === 'function') {
             void window.renderSettingsCenter();
           }
-          if (!active.isHome && !active.isSettings) {
+          if (active.isDownloads && typeof window.renderDownloadsCenter === 'function') {
+            void window.renderDownloadsCenter();
+          }
+          if (!active.isHome && !active.isSettings && !active.isDownloads) {
             void api.getShieldsSiteSummary(active.url).then((sum) => {
               const sb = document.getElementById('shields-badge');
               if (sb && sum) sb.textContent = String(sum.stats.totalBlocked);
@@ -1128,6 +1169,7 @@
       // SETTINGS CENTER loaded from ./settings-ui.js
     </script>
     <script src="./settings-ui.js"></script>
+    <script src="./downloads-ui.js"></script>
     <script src="./menu-ui.js"></script>
     <script src="./wallet-ui.js"></script>
   </body>
