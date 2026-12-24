@@ -263,6 +263,11 @@ function createWindow() {
   } else {
     void mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'))
   }
+  if (process.argv.includes('--open-settings') || process.env.GLASSFLOW_START_URL === 'glassflow://settings') {
+    mainWindow.webContents.once('did-finish-load', () => {
+      sessionManager?.createTab('glassflow://settings')
+    })
+  }
 
   mainWindow.on('closed', () => {
     sessionManager?.destroyAll()

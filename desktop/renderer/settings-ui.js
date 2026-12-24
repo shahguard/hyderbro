@@ -600,6 +600,12 @@
   });
 
   window.renderSettingsCenter = renderSettingsCenter;
-  // Apply saved theme/appearance immediately on startup
-  void api.getAllSettings().then((d) => { if (d?.state) applyBrowserAppearance(d.state); });
+  // Apply saved theme/appearance immediately on startup and render if Settings tab is already active
+  void api.getAllSettings().then((d) => {
+    if (d?.state) applyBrowserAppearance(d.state);
+    const sv = document.getElementById('settings-view');
+    if (sv && sv.style.display === 'flex') {
+      void renderSettingsCenter();
+    }
+  });
 })();

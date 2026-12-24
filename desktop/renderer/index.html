@@ -903,8 +903,8 @@
           homeView.style.display = active.isHome ? 'flex' : 'none';
           const settingsViewEl = document.getElementById('settings-view');
           settingsViewEl.style.display = active.isSettings ? 'flex' : 'none';
-          if (active.isSettings) {
-            void renderSettingsCenter();
+          if (active.isSettings && typeof window.renderSettingsCenter === 'function') {
+            void window.renderSettingsCenter();
           }
           if (!active.isHome && !active.isSettings) {
             void api.getShieldsSiteSummary(active.url).then((sum) => {
