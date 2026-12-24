@@ -112,6 +112,7 @@ const ALLOWED_CHANNELS = new Set([
   'autofill:save-password',
   'autofill:delete-password',
   'about:diagnostics',
+  'downloads:choose-dir',
   'shields:site-summary',
   'shields:set-site-exception',
   'shields:set-level',
@@ -269,6 +270,7 @@ contextBridge.exposeInMainWorld('aiBrowser', {
     safeInvoke('autofill:save-password', site, username, passwordPlaintext),
   deletePassword: (id: string) => safeInvoke('autofill:delete-password', id),
   getDiagnostics: () => safeInvoke('about:diagnostics'),
+  chooseDownloadDirectory: () => safeInvoke('downloads:choose-dir'),
   getShieldsSiteSummary: (siteUrl: string) => safeInvoke('shields:site-summary', siteUrl),
   setShieldsSiteException: (host: string, allowed: boolean) =>
     safeInvoke('shields:set-site-exception', host, allowed),

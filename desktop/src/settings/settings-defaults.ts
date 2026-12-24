@@ -9,7 +9,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   { id: 'shields', label: 'Shields', icon: '🛡️' },
   { id: 'privacy', label: 'Privacy and security', icon: '🔒' },
   { id: 'web3', label: 'Web3', icon: '🌐' },
-  { id: 'glassflow-ai', label: 'GlassFlow AI', icon: '✨' },
+  { id: 'glassflow-ai', label: 'Leo', icon: '✨' },
   { id: 'sync', label: 'Sync', icon: '🔄' },
   { id: 'search-engine', label: 'Search engine', icon: '🔍' },
   { id: 'extensions', label: 'Extensions', icon: '🧱' },

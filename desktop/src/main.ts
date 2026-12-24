@@ -114,6 +114,30 @@ function createWindow() {
   })
 
   const browserSes = session.fromPartition(AI_BROWSER_PARTITION)
+  browserSes.setPermissionRequestHandler((_wc, permission, callback) => {
+    const content = settingsService?.getAll().content
+    if (!content) {
+      callback(false)
+      return
+    }
+    if (permission === 'media') {
+      callback(content.camera === 'allow' && content.microphone === 'allow')
+      return
+    }
+    if (permission === 'geolocation') {
+      callback(content.location === 'allow')
+      return
+    }
+    if (permission === 'notifications') {
+      callback(content.notifications === 'allow')
+      return
+    }
+    if (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write') {
+      callback(content.clipboard === 'allow')
+      return
+    }
+    callback(false)
+  })
   browserSes.webRequest.onBeforeRequest((details, callback) => {
     if (!shieldsManager) {
       callback({ cancel: false })
@@ -766,6 +790,20 @@ function registerIpc() {
       crateVersion: '0.13.11',
       stats: shieldsManager?.engine.getRustStats() ?? null,
     }
+  })
+  ipcMain.handle('downloads:choose-dir', async (e) => {
+    assertTrustedSender(e)
+    if (!mainWindow || !settingsService) return { ok: false }
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose Default Download Directory',
+      properties: ['openDirectory'],
+    })
+    if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true }
+    const dir = res.filePaths[0]
+    const updated = settingsService.update({
+      downloads: { ...settingsService.getAll().downloads, defaultDir: dir },
+    })
+    return { ok: true, dir, state: updated.state }
   })
 }
 

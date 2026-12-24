@@ -19,8 +19,8 @@ export const SETTINGS_REGISTRY: SettingDescriptor[] = [
 
   { id: 'web3.wallet', category: 'web3', categoryLabel: 'Web3', title: 'Optional Web3 site connections', description: 'Disabled by default; manage optional site wallet permissions.', keywords: ['web3', 'wallet', 'crypto'] },
 
-  { id: 'glassflow-ai.provider', category: 'glassflow-ai', categoryLabel: 'GlassFlow AI', title: 'AI Provider & OpenRouter', description: 'Configure OpenRouter or compatible AI providers, models, and connection test.', keywords: ['ai', 'openrouter', 'model', 'llm', 'agent', 'provider'] },
-  { id: 'glassflow-ai.behaviour', category: 'glassflow-ai', categoryLabel: 'GlassFlow AI', title: 'AI Agent behaviour & page access', description: 'Configure sidebar default, page understanding, automation, recording, and approval rules.', keywords: ['ai', 'agent', 'automation', 'recording', 'context', 'approval'] },
+  { id: 'glassflow-ai.provider', category: 'glassflow-ai', categoryLabel: 'Leo', title: 'Leo AI Provider & OpenRouter', description: 'Configure OpenRouter or compatible AI providers, models, API key, and connection test.', keywords: ['leo', 'ai', 'openrouter', 'model', 'llm', 'agent', 'provider'] },
+  { id: 'glassflow-ai.behaviour', category: 'glassflow-ai', categoryLabel: 'Leo', title: 'Leo AI Agent behaviour & page access', description: 'Configure sidebar default, page understanding, automation, recording, and approval rules.', keywords: ['leo', 'ai', 'agent', 'automation', 'recording', 'context', 'approval'] },
 
   { id: 'sync.backup', category: 'sync', categoryLabel: 'Sync', title: 'Local-first export, import & backup', description: 'Export or import settings, bookmarks, and profile backups.', keywords: ['sync', 'backup', 'export', 'import'] },
 

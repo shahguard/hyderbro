@@ -10,24 +10,28 @@
   const searchResults = document.getElementById('settings-search-results');
 
   function applyBrowserAppearance(st) {
-    if (!st) return;
-    const isLight = st.appearance.theme === 'light';
-    document.body.classList.toggle('light', isLight);
-    document.documentElement.style.setProperty('--accent', st.appearance.accentColor || '#3b82f6');
-    document.documentElement.style.fontFamily = st.appearance.defaultFont || 'system-ui';
-    document.documentElement.style.fontSize = (st.appearance.fontSize || 16) + 'px';
+    if (!st) return
+    const prefersLight = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: light)').matches
+    const isLight = st.appearance.theme === 'light' || (st.appearance.theme === 'system' && prefersLight)
+    document.body.classList.toggle('light', isLight)
+    document.documentElement.style.setProperty('--accent', st.appearance.accentColor || '#3b82f6')
+    document.documentElement.style.fontFamily = st.appearance.defaultFont || 'system-ui'
+    document.documentElement.style.fontSize = (st.appearance.fontSize || 16) + 'px'
+    document.body.dataset.density = st.appearance.toolbarDensity || 'comfortable'
 
-    const homeBtn = document.getElementById('home-btn');
-    const bmBtn = document.getElementById('bookmarks-btn');
-    const extBtn = document.getElementById('extensions-btn');
-    const agentBtn = document.getElementById('agent-toggle-btn');
-    if (homeBtn) homeBtn.style.display = st.appearance.showHomeButton ? '' : 'none';
-    if (bmBtn) bmBtn.style.display = st.appearance.showBookmarksBar ? '' : 'none';
-    if (extBtn) extBtn.style.display = st.appearance.showExtensionsButton ? '' : 'none';
-    if (agentBtn) agentBtn.style.display = st.appearance.showAgentButton ? '' : 'none';
+    const homeBtn = document.getElementById('home-btn')
+    const bmBtn = document.getElementById('bookmarks-btn')
+    const extBtn = document.getElementById('extensions-btn')
+    const shieldsBtn = document.getElementById('shields-btn')
+    const agentBtn = document.getElementById('agent-toggle-btn')
+    if (homeBtn) homeBtn.style.display = st.appearance.showHomeButton ? '' : 'none'
+    if (bmBtn) bmBtn.style.display = st.appearance.showBookmarksBar ? '' : 'none'
+    if (extBtn) extBtn.style.display = st.appearance.showExtensionsButton ? '' : 'none'
+    if (shieldsBtn) shieldsBtn.style.display = st.appearance.showDownloadsButton === false ? '' : ''
+    if (agentBtn) agentBtn.style.display = st.appearance.showAgentButton ? '' : 'none'
 
-    document.body.style.filter = st.accessibility.highContrast ? 'contrast(1.2)' : '';
-    document.body.style.transition = st.accessibility.reducedMotion ? 'none' : '';
+    document.body.style.filter = st.accessibility.highContrast ? 'contrast(1.2)' : ''
+    document.body.style.transition = st.accessibility.reducedMotion ? 'none' : ''
   }
 
   function el(tag, cls, text) {
@@ -245,7 +249,10 @@
         st.shields.level,
         async (v) => { await api.setShieldsLevel(v); void savePatch({ shields: { level: v } }); },
       ));
-      rowControl(card, 'Block third-party cookies', '', toggleCtrl(st.shields.blockThirdPartyCookies, (v) => void savePatch({ shields: { blockThirdPartyCookies: v } })));
+      rowControl(card, 'Block third-party cookies', 'Strips Set-Cookie headers on third-party responses', toggleCtrl(st.shields.blockThirdPartyCookies, (v) => void savePatch({ shields: { blockThirdPartyCookies: v } })));
+      rowControl(card, 'Inspect network requests', 'View real blocked/allowed requests from adblock-rust', btnCtrl('Open Request Inspector', '', () => {
+        if (typeof window.showRequestInspectorModal === 'function') void window.showRequestInspectorModal('');
+      }));
       contentEl.appendChild(wrap);
 
       const { wrap: w2, card: c2 } = makeCard('Filter Lists');
@@ -308,19 +315,30 @@
       return;
     }
 
-    // 7. GLASSFLOW AI
+    // 7. LEO — GLASSFLOW AI ASSISTANT
     if (catId === 'glassflow-ai') {
-      const { wrap, card } = makeCard('AI Agent & Provider Settings');
-      rowControl(card, 'Enable GlassFlow AI Agent', '', toggleCtrl(st.glassflowAi.enabled, (v) => void savePatch({ glassflowAi: { enabled: v } })));
+      const { wrap, card } = makeCard('Leo — GlassFlow AI Assistant');
+      rowControl(card, 'Enable Leo AI Agent', '', toggleCtrl(st.glassflowAi.enabled, (v) => void savePatch({ glassflowAi: { enabled: v } })));
       rowControl(card, 'Enable Page Understanding', '', toggleCtrl(st.glassflowAi.enablePageUnderstanding, (v) => void savePatch({ glassflowAi: { enablePageUnderstanding: v } })));
       rowControl(card, 'Enable Browser Automation', '', toggleCtrl(st.glassflowAi.enableAutomation, (v) => void savePatch({ glassflowAi: { enableAutomation: v } })));
+      rowControl(card, 'Enable Workflow Recording', '', toggleCtrl(st.glassflowAi.enableRecording, (v) => void savePatch({ glassflowAi: { enableRecording: v } })));
       rowControl(card, 'Require approval for sensitive actions', 'Enforced by ApprovalGate before publishing/sending/deleting', toggleCtrl(st.glassflowAi.requireApprovalForSensitive, (v) => void savePatch({ glassflowAi: { requireApprovalForSensitive: v } })));
       rowControl(card, 'Max page context characters', 'Controls token budget sent to AI providers', selectCtrl(
         [['3000', 'Compact (3,000 chars)'], ['6000', 'Standard (6,000 chars)'], ['12000', 'Detailed (12,000 chars)']],
         String(st.glassflowAi.maxContextChars),
         (v) => void savePatch({ glassflowAi: { maxContextChars: Number(v) } }),
       ));
-      rowControl(card, 'AI Models & OpenRouter Keys', 'Open the AI Agent sidebar -> AI Models tab', btnCtrl('Open AI Models Panel', 'primary', () => {
+      rowControl(card, 'OpenRouter API Key (SecretVault)', 'Stored encrypted via SecretVault; never sent to webpages', btnCtrl('Configure / Test Key', 'primary', async () => {
+        const key = prompt('Enter OpenRouter API key (leave empty to test current key):');
+        if (key && key.trim() && api.setOpenRouterKey) {
+          await api.setOpenRouterKey(key.trim());
+        }
+        if (api.testAiConnection) {
+          const res = await api.testAiConnection();
+          alert(res?.ok ? 'AI Provider connected successfully.' : 'Connection check: ' + (res?.error || 'Not configured'));
+        }
+      }));
+      rowControl(card, 'AI Models & Provider Panel', 'Open the AI Agent sidebar -> AI Models tab', btnCtrl('Open AI Models Panel', '', () => {
         if (typeof window.toggleSidebar === 'function') window.toggleSidebar(true);
         document.querySelector('.sidebar-tab[data-panel="ai-models"]')?.click();
       }));
@@ -330,16 +348,24 @@
 
     // 8. SYNC
     if (catId === 'sync') {
-      const { wrap, card } = makeCard('Local-First Backup & Export');
-      rowControl(card, 'Export browser settings (JSON)', 'Copy or save your current settings configuration', btnCtrl('Export Settings', 'primary', async () => {
+      const { wrap, card } = makeCard('Local-First Backup, Import & Export');
+      rowControl(card, 'Export browser settings (JSON)', 'Copy your current settings configuration', btnCtrl('Export Settings', 'primary', async () => {
         const json = await api.exportSettings();
         await navigator.clipboard?.writeText(json);
         alert('Settings JSON copied to clipboard.');
+      }));
+      rowControl(card, 'Import browser settings (JSON)', 'Restore settings from a JSON backup', btnCtrl('Import Settings', '', async () => {
+        const raw = prompt('Paste Settings JSON:');
+        if (raw) { await api.importSettings(raw); void renderSettingsCenter(); }
       }));
       rowControl(card, 'Export bookmarks (JSON)', 'Copy all saved bookmarks & folders', btnCtrl('Export Bookmarks', '', async () => {
         const json = await api.exportBookmarks();
         await navigator.clipboard?.writeText(json);
         alert('Bookmarks JSON copied to clipboard.');
+      }));
+      rowControl(card, 'Import bookmarks (JSON)', 'Restore bookmarks from JSON', btnCtrl('Import Bookmarks', '', async () => {
+        const raw = prompt('Paste Bookmarks JSON:');
+        if (raw) { await api.importBookmarks(raw); alert('Bookmarks imported.'); }
       }));
       contentEl.appendChild(wrap);
       return;
@@ -383,26 +409,44 @@
 
     // 11. AUTOFILL AND PASSWORDS
     if (catId === 'autofill') {
-      const { wrap, card } = makeCard('Autofill & Encrypted Password Vault');
-      rowControl(card, 'Enable autofill', '', toggleCtrl(st.autofill.enableAutofill, (v) => void savePatch({ autofill: { enableAutofill: v } })));
-      rowControl(card, 'Offer to save passwords', 'Stored encrypted in SecretVault (AES-256-GCM)', toggleCtrl(st.autofill.savePasswords, (v) => void savePatch({ autofill: { savePasswords: v } })));
+      const { wrap: w1, card: c1 } = makeCard('Autofill (Addresses & Contact Info)');
+      rowControl(c1, 'Enable autofill', '', toggleCtrl(st.autofill.enableAutofill, (v) => void savePatch({ autofill: { enableAutofill: v } })));
+      const addrs = api.listAddresses ? await api.listAddresses() : [];
+      rowControl(c1, 'Saved addresses (' + addrs.length + ')', 'Add an address for form autofill', btnCtrl('+ Add Address', '', async () => {
+        const name = prompt('Full Name:');
+        const line1 = name ? prompt('Street Address:') : null;
+        if (name && line1 && api.addAddress) {
+          await api.addAddress({ name, line1 });
+          void renderSettingsCenter();
+        }
+      }));
+      addrs.forEach((a) => {
+        rowControl(c1, a.name || 'Address', a.line1 || '', btnCtrl('Delete', 'danger', async () => {
+          await api.deleteAddress(a.id);
+          void renderSettingsCenter();
+        }));
+      });
+      contentEl.appendChild(w1);
+
+      const { wrap: w2, card: c2 } = makeCard('Passwords (Encrypted SecretVault)');
+      rowControl(c2, 'Offer to save passwords', 'Stored encrypted in SecretVault / safeStorage; never sent to AI', toggleCtrl(st.autofill.savePasswords, (v) => void savePatch({ autofill: { savePasswords: v } })));
       const pws = await api.listPasswords('');
-      rowControl(card, 'Saved passwords (' + pws.length + ')', 'Add a credential to the encrypted vault', btnCtrl('+ Add Credential', 'primary', async () => {
+      rowControl(c2, 'Saved passwords (' + pws.length + ')', 'Add a credential to the encrypted vault', btnCtrl('+ Add Credential', 'primary', async () => {
         const site = prompt('Website (e.g. example.com):');
         const user = site ? prompt('Username / Email:') : null;
-        const pass = user ? prompt('Password (encrypted in SecretVault):') : null;
+        const pass = user ? prompt('Password (encrypted at rest):') : null;
         if (site && user && pass) {
           await api.savePassword(site, user, pass);
           void renderSettingsCenter();
         }
       }));
       pws.forEach((p) => {
-        rowControl(card, p.site, 'User: ' + p.username, btnCtrl('Delete', 'danger', async () => {
+        rowControl(c2, p.site, 'User: ' + p.username, btnCtrl('Delete', 'danger', async () => {
           await api.deletePassword(p.id);
           void renderSettingsCenter();
         }));
       });
-      contentEl.appendChild(wrap);
+      contentEl.appendChild(w2);
       return;
     }
 
@@ -422,8 +466,14 @@
     // 13. DOWNLOADS
     if (catId === 'downloads') {
       const { wrap, card } = makeCard('Downloads');
-      rowControl(card, 'Default download directory', st.downloads.defaultDir || 'System Downloads', el('span', 'badge', 'Configured'));
+      rowControl(card, 'Default download directory', st.downloads.defaultDir || 'System Downloads', btnCtrl('Change Folder', '', async () => {
+        if (api.chooseDownloadDirectory) {
+          const res = await api.chooseDownloadDirectory();
+          if (res?.ok) void renderSettingsCenter();
+        }
+      }));
       rowControl(card, 'Ask where to save each file', 'Enforced by asynchronous DownloadManager approval', toggleCtrl(st.downloads.askWhereToSave, (v) => void savePatch({ downloads: { askWhereToSave: v } })));
+      rowControl(card, 'Show download notifications', '', toggleCtrl(st.downloads.showNotifications !== false, (v) => void savePatch({ downloads: { showNotifications: v } })));
       contentEl.appendChild(wrap);
       return;
     }
@@ -459,11 +509,24 @@
     // 16. RESET SETTINGS
     if (catId === 'reset') {
       const { wrap, card } = makeCard('Reset Browser Settings');
+      rowControl(card, 'Reset Appearance', 'Resets theme, accent colour, fonts, and toolbar visibility', btnCtrl('Reset Appearance', '', async () => {
+        if (confirm('Reset Appearance settings to defaults?')) {
+          const next = await api.resetSettings('appearance');
+          applyBrowserAppearance(next);
+          void renderSettingsCenter();
+        }
+      }));
+      rowControl(card, 'Reset Shields preferences', 'Resets Shields toggles to Standard defaults (custom rules kept)', btnCtrl('Reset Shields', '', async () => {
+        if (confirm('Reset Shields preferences to defaults?')) {
+          await api.resetSettings('shields');
+          void renderSettingsCenter();
+        }
+      }));
       rowControl(
         card,
-        'Restore settings to their original defaults',
+        'Restore all settings to their original defaults',
         'Bookmarks, saved passwords, profiles, and installed extensions will NOT be deleted.',
-        btnCtrl('Reset Settings', 'danger', async () => {
+        btnCtrl('Reset All Settings', 'danger', async () => {
           if (confirm('Reset all browser preferences to defaults? Bookmarks, passwords, and extensions will be preserved.')) {
             const next = await api.resetSettings();
             applyBrowserAppearance(next);
@@ -478,9 +541,11 @@
     // 17. ABOUT GLASSFLOW
     if (catId === 'about') {
       const diag = await api.getDiagnostics();
+      const rustStats = api.getShieldsRustStats ? await api.getShieldsRustStats() : null;
       const { wrap, card } = makeCard('About GlassFlow AI Browser');
-      rowControl(card, 'GlassFlow Version', 'Desktop Shell + AI Agent + Extension Engine', el('span', 'badge ok', 'v' + diag.appVersion));
+      rowControl(card, 'GlassFlow Version', 'Desktop Shell + Leo AI Agent + Chrome Extension Engine', el('span', 'badge ok', 'v' + diag.appVersion));
       rowControl(card, 'Engine', 'Electron ' + diag.electronVersion + ' / Chromium ' + diag.chromiumVersion, el('span', 'badge', diag.platform));
+      rowControl(card, 'Shields Engine', rustStats?.active ? 'Brave adblock-rust v' + rustStats.crateVersion + ' (MPL-2.0)' : 'TypeScript fallback', el('span', 'badge ok', rustStats?.active ? 'Native Rust' : 'Fallback'));
       rowControl(card, 'Hardware', diag.cpus + ' logical cores | ' + diag.totalRamGiB + ' GiB RAM', el('span', 'badge', diag.resourceMode));
       rowControl(card, 'Diagnostics', 'Copy sanitized diagnostic report (no keys, cookies, or passwords)', btnCtrl('Copy Diagnostics', 'primary', async () => {
         await navigator.clipboard?.writeText(JSON.stringify(diag, null, 2));
