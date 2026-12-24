@@ -6,6 +6,7 @@ export type ApprovalKind =
   | 'send_reply'
   | 'skill_mutation'
   | 'skill_execute_external'
+  | 'wallet_sign'
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
 

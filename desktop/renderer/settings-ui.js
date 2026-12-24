@@ -308,11 +308,28 @@
       return;
     }
 
-    // 6. WEB3
+    // 6. WEB3 (GLASSFLOW WALLET & QUANTUMSWAP)
     if (catId === 'web3') {
-      const { wrap, card } = makeCard('Optional Web3 Integration');
-      rowControl(card, 'Enable optional Web3 site permissions', 'Disabled by default; no built-in crypto wallet is active.', toggleCtrl(st.web3.enabled, (v) => void savePatch({ web3: { enabled: v } })));
-      rowControl(card, 'Connected sites', st.web3.connectedSites.length ? st.web3.connectedSites.join(', ') : 'None', btnCtrl('Clear All', '', () => void savePatch({ web3: { connectedSites: [] } })));
+      const wStatus = api.getWalletStatus ? await api.getWalletStatus() : null;
+      const { wrap, card } = makeCard('GlassFlow Native Wallet & QuantumSwap');
+      rowControl(
+        card,
+        'Native Non-Custodial Wallet',
+        wStatus?.initialized
+          ? (wStatus.unlocked ? 'Unlocked' : 'Locked') + ' | Active: ' + (wStatus.activeAccount?.address || 'None') + ' | ' + (wStatus.activeNetwork?.name || '')
+          : 'Not initialized yet — create or recover a wallet with AES-256-GCM KeyVault',
+        btnCtrl('Open Wallet & QuantumSwap', 'primary', () => {
+          if (typeof window.showWalletModal === 'function') void window.showWalletModal('overview');
+        }),
+      );
+      rowControl(card, 'Enable Web3 DApp Provider (EIP-1193)', 'Requires explicit user approval per site and per signature', toggleCtrl(st.web3.enabled, (v) => void savePatch({ web3: { enabled: v } })));
+      if (wStatus?.initialized) {
+        rowControl(card, 'Auto-lock timeout (minutes)', '', selectCtrl(
+          [['5', '5 minutes'], ['15', '15 minutes'], ['30', '30 minutes'], ['60', '60 minutes']],
+          String(wStatus.lockTimeoutMinutes || 15),
+          (v) => void api.setWalletLockTimeout?.(Number(v)),
+        ));
+      }
       contentEl.appendChild(wrap);
       return;
     }

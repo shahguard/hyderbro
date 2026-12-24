@@ -172,7 +172,20 @@
       icon: '✨', label: 'GlassFlow AI',
       onClick: () => { if (typeof window.toggleSidebar === 'function') window.toggleSidebar(true); },
     }));
-    menuEl.appendChild(makeRow({ icon: '👛', label: 'Wallet', badge: 'Not installed', disabled: true }));
+    menuEl.appendChild(makeRow({
+      icon: '👛', label: 'Wallet', hasSubmenu: true,
+      onHover: (r) => showSubmenu(r, 'wallet', [
+        { icon: '👛', label: 'Wallet Overview', onClick: () => { if (typeof window.showWalletModal === 'function') void window.showWalletModal('overview'); } },
+        { icon: '👤', label: 'Accounts', onClick: () => { if (typeof window.showWalletModal === 'function') void window.showWalletModal('overview'); } },
+        { icon: '📤', label: 'Send', onClick: () => { if (typeof window.showWalletModal === 'function') void window.showWalletModal('send'); } },
+        { icon: '📥', label: 'Receive', onClick: () => { if (typeof window.showWalletModal === 'function') void window.showWalletModal('receive'); } },
+        { icon: '⚛️', label: 'Swap with QuantumSwap', onClick: () => { if (typeof window.showWalletModal === 'function') void window.showWalletModal('swap'); } },
+        { icon: '📜', label: 'Transaction activity', onClick: () => { if (typeof window.showWalletModal === 'function') void window.showWalletModal('activity'); } },
+        { icon: '🔌', label: 'Connected DApps', onClick: () => { if (typeof window.showWalletModal === 'function') void window.showWalletModal('dapps'); } },
+        { icon: '⚙️', label: 'Wallet settings', onClick: () => void openSettingsCategory('web3') },
+      ]),
+      onClick: () => { if (typeof window.showWalletModal === 'function') void window.showWalletModal('overview'); },
+    }));
     menuEl.appendChild(makeRow({ icon: '🛡️', label: 'VPN', badge: 'Unavailable', disabled: true }));
     makeSep(menuEl);
 

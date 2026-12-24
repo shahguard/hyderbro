@@ -4,7 +4,7 @@ export type SidebarMode = 'on' | 'autohide' | 'off'
 
 export interface MenuFeatureAvailability {
   tor: { available: false; reason: string }
-  wallet: { available: false; reason: string }
+  wallet: { available: true; note: string }
   vpn: { available: false; reason: string }
   privateWindow: { available: true; note: string }
 }
@@ -59,7 +59,7 @@ export class BrowserMenuService {
   getFeatureAvailability(): MenuFeatureAvailability {
     return {
       tor: { available: false, reason: 'No Tor daemon or Tor network routing is integrated in GlassFlow.' },
-      wallet: { available: false, reason: 'Web3 wallet is disabled and not installed in this build.' },
+      wallet: { available: true, note: 'Native non-custodial GlassFlow Wallet + QuantumSwap active.' },
       vpn: { available: false, reason: 'No VPN tunnel service is integrated in GlassFlow.' },
       privateWindow: {
         available: true,

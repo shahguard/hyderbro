@@ -52,6 +52,7 @@
     }
   },
   "dependencies": {
+    "ethers": "^6.18.0",
     "playwright-core": "^1.52.0"
   },
   "devDependencies": {

@@ -42,7 +42,7 @@ describe('GlassFlow Brave-style Main Menu & Downloads Integration (20-case suite
     const menu = new BrowserMenuService()
     const avail = menu.getFeatureAvailability()
     expect(avail.tor.available).toBe(false)
-    expect(avail.wallet.available).toBe(false)
+    expect(avail.wallet.available).toBe(true)
     expect(avail.vpn.available).toBe(false)
     expect(avail.privateWindow.available).toBe(true)
     expect(avail.privateWindow.note).toMatch(/non-persistent/i)

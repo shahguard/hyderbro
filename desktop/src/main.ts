@@ -29,6 +29,9 @@ import { PermissionManager } from './security/permissions/permissions'
 import { SecretVault } from './security/secret-vault/secret-vault'
 import { WorkflowRecorder, type RecordedWorkflow } from './skills/recorder/recorder'
 import { SkillRuntimeManager } from './skills/runtime/skill-runtime-manager'
+import { QuantumSwapService } from './wallet/quantumswap/quantumswap-service'
+import { registerWalletIpc } from './wallet/wallet-ipc'
+import { WalletManager } from './wallet/wallet-manager'
 import type { SkillCategory, SkillListFilter, SkillUserPreferences } from './skills/runtime/skill-runtime-types'
 import { SkillManager } from './skills/skill-manager'
 import { normalizeRecordedWorkflow, type NormalizedWorkflowDraft } from './skills/skill-normalizer'
@@ -48,6 +51,8 @@ let historyStore: HistoryStore | null = null
 let extensionManager: ExtensionManager | null = null
 let settingsService: SettingsService | null = null
 let menuService: BrowserMenuService | null = null
+let walletManager: WalletManager | null = null
+let quantumSwapService: QuantumSwapService | null = null
 let profileManager: ProfileManager | null = null
 let shieldsManager: ShieldsManager | null = null
 const auditLogger = new AuditLogger({
@@ -115,6 +120,8 @@ function createWindow() {
     audit: auditLogger,
   })
   menuService = new BrowserMenuService(settingsService)
+  walletManager = new WalletManager(path.join(app.getPath('userData'), 'wallet'), approvalGate, auditLogger)
+  quantumSwapService = new QuantumSwapService()
 
   const browserSes = session.fromPartition(AI_BROWSER_PARTITION)
   browserSes.setPermissionRequestHandler((_wc, permission, callback) => {
@@ -970,6 +977,9 @@ function registerIpc() {
     assertTrustedSender(e)
     return menuService?.getFeatureAvailability()
   })
+  if (walletManager && quantumSwapService) {
+    registerWalletIpc(ipcMain, assertTrustedSender, walletManager, quantumSwapService, approvalGate)
+  }
   ipcMain.handle('menu:exit', async (e) => {
     assertTrustedSender(e)
     const downloads = sessionManager?.downloadManager.listDownloads() ?? []
