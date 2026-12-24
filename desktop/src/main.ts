@@ -29,6 +29,7 @@ import { PermissionManager } from './security/permissions/permissions'
 import { SecretVault } from './security/secret-vault/secret-vault'
 import { WorkflowRecorder, type RecordedWorkflow } from './skills/recorder/recorder'
 import { isLocalPrivilegedUrl, validateNavigationUrl } from './url-validator'
+import { SitePermissionStore, type SitePermissionKey } from './browser/permissions/site-permission-store'
 import { SkillRuntimeManager } from './skills/runtime/skill-runtime-manager'
 import { QuantumSwapService } from './wallet/quantumswap/quantumswap-service'
 import { registerWalletIpc } from './wallet/wallet-ipc'
@@ -52,6 +53,7 @@ let historyStore: HistoryStore | null = null
 let extensionManager: ExtensionManager | null = null
 let settingsService: SettingsService | null = null
 let menuService: BrowserMenuService | null = null
+let sitePermissionStore: SitePermissionStore | null = null
 let walletManager: WalletManager | null = null
 let quantumSwapService: QuantumSwapService | null = null
 let profileManager: ProfileManager | null = null
@@ -121,6 +123,7 @@ function createWindow() {
     audit: auditLogger,
   })
   menuService = new BrowserMenuService(settingsService)
+  sitePermissionStore = new SitePermissionStore(path.join(app.getPath('userData'), 'site-permissions.json'))
   walletManager = new WalletManager(path.join(app.getPath('userData'), 'wallet'), approvalGate, auditLogger)
   quantumSwapService = new QuantumSwapService()
 
@@ -194,27 +197,15 @@ function createWindow() {
     callback({ cancel: false })
   })
 
-  browserSes.setPermissionRequestHandler((_wc, permission, callback) => {
+  browserSes.setPermissionRequestHandler((wc, permission, callback) => {
     const s = settingsService?.getAll()
-    if (!s) { callback(false); return }
-    const map: Record<string, string | undefined> = {
-      notifications: s.content.notifications,
-      geolocation: s.content.location,
-      media: s.content.camera === 'block' || s.content.microphone === 'block' ? 'block' : s.content.camera,
-      'clipboard-read': s.content.clipboard,
-      'clipboard-sanitized-write': s.content.clipboard,
+    if (!s || !sitePermissionStore) { callback(false); return }
+    const reqUrl = wc.getURL() || ''
+    const allowed = sitePermissionStore.resolveElectronPermission(reqUrl, permission, s.content)
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('browser:site-permission-event', { url: reqUrl, permission, allowed })
     }
-    const mode = map[permission] ?? 'ask'
-    if (mode === 'allow') { callback(true); return }
-    if (mode === 'block') { callback(false); return }
-    if (!mainWindow) { callback(false); return }
-    void dialog.showMessageBox(mainWindow, {
-      type: 'question',
-      buttons: ['Allow', 'Block'],
-      defaultId: 1,
-      title: 'Site Permission Request',
-      message: `Allow website to access "${permission}"?`,
-    }).then((res) => callback(res.response === 0)).catch(() => callback(false))
+    callback(allowed)
   })
   extensionManager = new ExtensionManager(
     path.join(app.getPath('userData'), 'extensions'),
@@ -890,6 +881,45 @@ function registerIpc() {
   ipcMain.handle('downloads:clear-completed', (e) => {
     assertTrustedSender(e)
     return sessionManager?.downloadManager.clearCompleted() ?? 0
+  })
+  ipcMain.handle('site-permissions:get', (e, rawUrl: string) => {
+    assertTrustedSender(e)
+    let host = ''
+    try { host = new URL(rawUrl).hostname } catch {}
+    const content = settingsService?.getAll().content
+    if (!sitePermissionStore || !content) return null
+    return sitePermissionStore.getSitePermissions(host, content)
+  })
+  ipcMain.handle('site-permissions:set', (e, host: string, key: SitePermissionKey, mode: 'allow' | 'block' | 'ask' | 'default') => {
+    assertTrustedSender(e)
+    sitePermissionStore?.setSitePermission(host, key, mode)
+    const content = settingsService?.getAll().content
+    if (!sitePermissionStore || !content) return null
+    return sitePermissionStore.getSitePermissions(host, content)
+  })
+  ipcMain.handle('tab:audio-get', (e) => {
+    assertTrustedSender(e)
+    const wc = sessionManager?.getActiveWebContents()
+    if (!wc) return { muted: false, audible: false, volumePercent: 100 }
+    return {
+      muted: wc.isAudioMuted(),
+      audible: wc.isCurrentlyAudible(),
+      volumePercent: wc.isAudioMuted() ? 0 : 100,
+    }
+  })
+  ipcMain.handle('tab:audio-set', async (e, input: { muted?: boolean; volumePercent?: number }) => {
+    assertTrustedSender(e)
+    const wc = sessionManager?.getActiveWebContents()
+    if (!wc) return { muted: false, volumePercent: 100 }
+    const vol = Math.max(0, Math.min(100, Math.round(input.volumePercent ?? (input.muted ? 0 : 100))))
+    const muted = input.muted ?? vol === 0
+    wc.setAudioMuted(muted)
+    const scalar = (vol / 100).toFixed(2)
+    await wc.executeJavaScript(
+      `document.querySelectorAll('audio,video').forEach(m=>{try{m.volume=${scalar};m.muted=${muted};}catch(_){}});`,
+      false,
+    ).catch(() => {})
+    return { muted, volumePercent: vol }
   })
   ipcMain.handle('downloads:open-file', async (e, filePath: string) => {
     assertTrustedSender(e)

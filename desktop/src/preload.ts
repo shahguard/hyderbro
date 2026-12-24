@@ -123,6 +123,10 @@ const ALLOWED_CHANNELS = new Set([
   'downloads:clear-completed',
   'downloads:open-file',
   'downloads:show-in-folder',
+  'site-permissions:get',
+  'site-permissions:set',
+  'tab:audio-get',
+  'tab:audio-set',
   'menu:new-window',
   'menu:new-private-window',
   'menu:fullscreen',
@@ -328,6 +332,16 @@ contextBridge.exposeInMainWorld('aiBrowser', {
   clearCompletedDownloads: () => safeInvoke('downloads:clear-completed'),
   openDownloadFile: (filePath: string) => safeInvoke('downloads:open-file', filePath),
   showDownloadInFolder: (filePath: string) => safeInvoke('downloads:show-in-folder', filePath),
+  getSitePermissions: (url: string) => safeInvoke('site-permissions:get', url),
+  setSitePermission: (host: string, key: string, mode: string) =>
+    safeInvoke('site-permissions:set', host, key, mode),
+  getTabAudioState: () => safeInvoke('tab:audio-get'),
+  setTabAudioState: (input: { muted?: boolean; volumePercent?: number }) => safeInvoke('tab:audio-set', input),
+  onSitePermissionEvent: (cb: (ev: unknown) => void) => {
+    const listener = (_e: unknown, ev: unknown) => cb(ev)
+    ipcRenderer.on('browser:site-permission-event', listener)
+    return () => ipcRenderer.removeListener('browser:site-permission-event', listener)
+  },
   onDownloads: (cb: (records: unknown[]) => void) => {
     const listener = (_e: unknown, records: unknown[]) => cb(records)
     ipcRenderer.on('browser:downloads', listener)

@@ -57,7 +57,7 @@ export function createDefaultSettings(defaultDownloadsDir = ''): GlassFlowSettin
       notifications: 'ask',
       camera: 'ask',
       microphone: 'ask',
-      location: 'ask',
+      location: 'block',
       clipboard: 'ask',
     },
     shields: {
