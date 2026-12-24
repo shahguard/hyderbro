@@ -121,6 +121,10 @@ export function registerWalletIpc(
     const acc = walletManager.accounts.getActiveAccount()
     return walletManager.activity.list(acc?.address)
   })
+  ipcMain.handle('wallet:verify-receipt', async (e, txId: string) => {
+    assertTrustedSender(e)
+    return walletManager.transactions.verifyReceipt(txId, walletManager.networks.getActiveNetwork())
+  })
   ipcMain.handle('wallet:dapp-connect-request', (e, origin: string) => {
     assertTrustedSender(e)
     return walletManager.permissions.requestPermission({

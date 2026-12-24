@@ -102,6 +102,9 @@ export class TransactionManager {
   ): Promise<WalletTransactionRecord> {
     const rec = this.activity.get(txId)
     if (!rec) throw new Error(`Transaction not found: ${txId}`)
+    if (rec.status !== 'pending_approval') {
+      throw new Error(`Transaction ${txId} already processed (status: ${rec.status}); replay blocked.`)
+    }
     if (rec.chainId !== network.chainId) {
       throw new Error(`Chain ID mismatch: expected ${rec.chainId}, active ${network.chainId}`)
     }
@@ -143,5 +146,28 @@ export class TransactionManager {
     }
     this.activity.update(rec)
     return { ...rec }
+  }
+
+  async verifyReceipt(
+    txId: string,
+    network: WalletNetwork,
+  ): Promise<WalletTransactionRecord & { blockNumber?: number; gasUsed?: string }> {
+    const rec = this.activity.get(txId)
+    if (!rec) throw new Error(`Transaction not found: ${txId}`)
+    if (!rec.hash) throw new Error('Transaction has not been signed/submitted yet.')
+
+    const provider = new ethers.JsonRpcProvider(network.rpcUrl, network.chainId, { staticNetwork: true })
+    const receipt = await provider.getTransactionReceipt(rec.hash)
+    if (!receipt) {
+      return { ...rec }
+    }
+    rec.status = receipt.status === 1 ? 'confirmed' : 'failed'
+    rec.confirmedAt = new Date().toISOString()
+    this.activity.update(rec)
+    return {
+      ...rec,
+      blockNumber: receipt.blockNumber,
+      gasUsed: receipt.gasUsed.toString(),
+    }
   }
 }

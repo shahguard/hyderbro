@@ -146,6 +146,7 @@ const ALLOWED_CHANNELS = new Set([
   'wallet:prepare-send',
   'wallet:execute-tx',
   'wallet:activity',
+  'wallet:verify-receipt',
   'wallet:dapp-connect-request',
   'wallet:dapp-decide',
   'wallet:dapp-disconnect',
@@ -347,6 +348,7 @@ contextBridge.exposeInMainWorld('aiBrowser', {
   executeWalletTx: (txId: string, approvalId: string, decision: 'approved' | 'rejected') =>
     safeInvoke('wallet:execute-tx', txId, approvalId, decision),
   getWalletActivity: () => safeInvoke('wallet:activity'),
+  verifyWalletReceipt: (txId: string) => safeInvoke('wallet:verify-receipt', txId),
   requestDAppConnection: (origin: string) => safeInvoke('wallet:dapp-connect-request', origin),
   decideDAppPermission: (reqId: string, decision: 'approved' | 'rejected') =>
     safeInvoke('wallet:dapp-decide', reqId, decision),

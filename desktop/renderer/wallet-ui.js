@@ -25,7 +25,7 @@
     if (initialTab) activeTab = initialTab;
     if (typeof window.openModal !== 'function') return;
 
-    window.openModal('GlassFlow Wallet & QuantumSwap', async (body) => {
+    window.openModal('GlassFlow Wallet (Beta) & QuantumSwap', async (body) => {
       const status = await api.getWalletStatus();
       await refreshWalletToolbarBadge();
 

@@ -311,7 +311,7 @@
     // 6. WEB3 (GLASSFLOW WALLET & QUANTUMSWAP)
     if (catId === 'web3') {
       const wStatus = api.getWalletStatus ? await api.getWalletStatus() : null;
-      const { wrap, card } = makeCard('GlassFlow Native Wallet & QuantumSwap');
+      const { wrap, card } = makeCard('GlassFlow Native Wallet (Beta) & QuantumSwap');
       rowControl(
         card,
         'Native Non-Custodial Wallet',
